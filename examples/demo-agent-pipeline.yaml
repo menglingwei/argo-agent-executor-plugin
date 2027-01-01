@@ -1,0 +1,159 @@
+# Demo: Full AI-Native Dev Pipeline (with suspend gates for Argo UI visualization)
+# Each step completes and pauses — resume manually: argo resume -n argo <workflow-name>
+#
+# Submit with model parameters:
+#   argo submit -n argo demo-agent-pipeline.yaml \
+#     -p review-model=qwen3.8-max \
+#     -p fix-model=deepseek-v4.1-flash \
+#     -p test-model=qwen3.8-max \
+#     -p summary-model=qwen3.8-max
+#
+# Flow:
+#   code-review (AI) → suspend →
+#   fix-code (AI) ∥ gen-tests (AI) → suspend →
+#   summary (AI)
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: demo-agent-pipeline-
+spec:
+  ttlStrategy:
+    secondsAfterCompletion: 600
+  podGC:
+    strategy: OnPodCompletion
+  entrypoint: pipeline
+  serviceAccountName: argo-workflow
+  arguments:
+    parameters:
+    - name: review-model
+    - name: fix-model
+    - name: test-model
+    - name: summary-model
+  templates:
+  - name: pipeline
+    dag:
+      tasks:
+      # Step 1: Code Review (AI)
+      - name: code-review
+        template: agent-exec
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.review-model}}"
+          - name: task
+            value: |
+              You are a senior Go security auditor. Review this code thoroughly:
+              ```go
+              package main
+
+              import "database/sql"
+
+              type User struct {
+                  ID       int
+                  Name     string
+                  Email    string
+                  Password string
+              }
+
+              func GetUser(db *sql.DB, userID string) (*User, error) {
+                  query := fmt.Sprintf("SELECT id, name, email, password FROM users WHERE id = '%s'", userID)
+                  row := db.QueryRow(query)
+                  var u User
+                  err := row.Scan(&u.ID, &u.Name, &u.Email, &u.Password)
+                  if err != nil {
+                      return nil, err
+                  }
+                  return &u, nil
+              }
+
+              func CreateUser(db *sql.DB, name, email, password string) error {
+                  query := fmt.Sprintf("INSERT INTO users (name, email, password) VALUES ('%s', '%s', '%s')", name, email, password)
+                  _, err := db.Exec(query)
+                  return err
+              }
+              ```
+              Identify ALL security issues, bugs, and code quality problems.
+              Output JSON: {"issues":[{"severity":"high|medium|low","file":"main.go","line":N,"category":"security|bug|style","description":"..."}],"score":N}
+
+      # Pause 1: Review findings before auto-fix
+      - name: pause-after-review
+        template: hold
+        dependencies: [code-review]
+
+      # Step 2a: Auto-Fix Code (AI)
+      - name: fix-code
+        template: agent-exec
+        dependencies: [pause-after-review]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.fix-model}}"
+          - name: task
+            value: |
+              Fix ALL issues found in the Go code. Specifically:
+              1. Replace string concatenation with parameterized queries
+              2. Hash passwords before storing (use bcrypt)
+              3. Add proper error handling
+              4. Add input validation
+              Output the complete fixed code with imports.
+
+      # Step 2b: Generate Unit Tests (AI) — parallel with fix-code
+      - name: gen-tests
+        template: agent-exec
+        dependencies: [pause-after-review]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.test-model}}"
+          - name: task
+            value: |
+              Generate comprehensive Go unit tests for GetUser and CreateUser.
+              Include:
+              1. Test for SQL injection attempt
+              2. Test for valid user retrieval
+              3. Test for empty input validation
+              4. Test for error cases
+              Use testify/assert and sqlmock. Output complete test file.
+
+      # Pause 2: Review fixes before summary
+      - name: pause-after-fix
+        template: hold
+        dependencies: [fix-code, gen-tests]
+
+      # Step 3: Generate PR Summary (AI)
+      - name: summary
+        template: agent-exec
+        dependencies: [pause-after-fix]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.summary-model}}"
+          - name: task
+            value: |
+              Generate a professional PR description for this change:
+              - Original issue: SQL injection vulnerability in GetUser and CreateUser
+              - Fix: Parameterized queries + bcrypt password hashing + input validation
+              - Tests: Added comprehensive unit tests with sqlmock
+              Include: Title, Summary, Changes, Testing, Screenshots section.
+
+  # ── Agent Executor Template ──
+  - name: agent-exec
+    inputs:
+      parameters:
+      - name: model
+      - name: task
+    plugin:
+      agent:
+        runtime: llm
+        provider: dashscope
+        model: "{{inputs.parameters.model}}"
+        task: "{{inputs.parameters.task}}"
+        temperature: 0.1
+        maxTokens: 8192
+        topP: 0.9
+        outputFormat: json
+
+  # ── Hold / Suspend Gate ──
+  - name: hold
+    suspend:
+      duration: "60s"

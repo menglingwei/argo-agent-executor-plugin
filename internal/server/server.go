@@ -1,0 +1,110 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/plugin"
+)
+
+// Executor is the interface the server delegates plugin execution to.
+type Executor interface {
+	Execute(ctx context.Context, args *plugin.ExecuteTemplateArgs) (*plugin.ExecuteTemplateReply, error)
+}
+
+// Server implements the Argo executor plugin HTTP API.
+// It validates the Bearer token from /var/run/argo/token and
+// handles POST /api/v1/template.execute per the official spec.
+type Server struct {
+	httpServer *http.Server
+	executor   Executor
+	token      string
+}
+
+// NewServer creates a Server listening on addr, backed by the given executor.
+func NewServer(addr string, executor Executor) *Server {
+	s := &Server{executor: executor}
+	s.readToken()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/template.execute", s.handleTemplateExecute)
+	mux.HandleFunc("/healthz", s.handleHealthz)
+
+	s.httpServer = &http.Server{
+		Addr:         addr,
+		Handler:      mux,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 120 * time.Second,
+	}
+	return s
+}
+
+func (s *Server) readToken() {
+	token, err := os.ReadFile("/var/run/argo/token")
+	if err != nil {
+		log.Printf("WARNING: /var/run/argo/token not readable (%v) — auth disabled", err)
+		return
+	}
+	s.token = "Bearer " + string(bytes.TrimSpace(token))
+}
+
+// Start begins listening and blocks until the server stops.
+func (s *Server) Start() error {
+	log.Printf("agent-executor-plugin listening on %s", s.httpServer.Addr)
+	return s.httpServer.ListenAndServe()
+}
+
+// Shutdown gracefully stops the server.
+func (s *Server) Shutdown(ctx context.Context) error {
+	return s.httpServer.Shutdown(ctx)
+}
+
+func (s *Server) handleTemplateExecute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+
+	if s.token != "" && r.Header.Get("Authorization") != s.token {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+
+	var args plugin.ExecuteTemplateArgs
+	if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
+		writeJSON(w, plugin.ExecuteTemplateReply{
+			Node: plugin.NodeResult{Phase: plugin.PhaseError, Message: "invalid request: " + err.Error()},
+		})
+		return
+	}
+
+	if !args.Template.Matches() {
+		writeJSON(w, plugin.ExecuteTemplateReply{})
+		return
+	}
+
+	reply, err := s.executor.Execute(r.Context(), &args)
+	if err != nil {
+		writeJSON(w, plugin.ExecuteTemplateReply{
+			Node: plugin.NodeResult{Phase: plugin.PhaseError, Message: err.Error()},
+		})
+		return
+	}
+
+	writeJSON(w, *reply)
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("ok"))
+}
+
+func writeJSON(w http.ResponseWriter, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}

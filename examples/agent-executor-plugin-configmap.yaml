@@ -1,0 +1,40 @@
+# This is an auto-generated file. DO NOT EDIT
+apiVersion: v1
+data:
+  sidecar.automountServiceAccountToken: "false"
+  sidecar.container: |
+    command:
+    - /plugin
+    env:
+    - name: AI_DEFAULT_PROVIDER
+      value: dashscope
+    - name: AI_DASHSCOPE_API_KEY
+      valueFrom:
+        secretKeyRef:
+          key: api-key
+          name: ai-dashscope-creds
+    - name: AI_DASHSCOPE_BASE_URL
+      valueFrom:
+        secretKeyRef:
+          key: base-url
+          name: ai-dashscope-creds
+          optional: true
+    image: ghcr.io/menglingwei/agent-executor-plugin:v0.1.0
+    imagePullPolicy: IfNotPresent
+    name: agent-executor
+    ports:
+    - containerPort: 4357
+    resources:
+      limits:
+        cpu: 500m
+        memory: 128Mi
+      requests:
+        cpu: 250m
+        memory: 64Mi
+    securityContext:
+      runAsNonRoot: false
+kind: ConfigMap
+metadata:
+  labels:
+    workflows.argoproj.io/configmap-type: ExecutorPlugin
+  name: agent-executor-plugin

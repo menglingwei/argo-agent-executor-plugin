@@ -1,0 +1,149 @@
+# Demo: Long-Running AI Pipeline (tests async Requeue mechanism)
+# Every non-mock AI call is async: the plugin starts the call in a goroutine,
+# returns Running + requeue, and Argo Agent polls until completion.
+#
+# Submit with:
+#   argo submit -n argo demo-long-task.yaml \
+#     -p review-model=qwen3.8-max \
+#     -p fix-model=deepseek-v4-pro \
+#     -p test-model=qwen3.8-max \
+#     -p summary-model=qwen3.8-max
+#
+# Flow:
+#   code-review (AI, async) → generate-fix (AI, async) ∥ generate-tests (AI, async) → summary (AI, async)
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: demo-long-task-
+spec:
+  ttlStrategy:
+    secondsAfterCompletion: 600
+  podGC:
+    strategy: OnPodCompletion
+  entrypoint: pipeline
+  serviceAccountName: argo-workflow
+  arguments:
+    parameters:
+    - name: review-model
+    - name: fix-model
+    - name: test-model
+    - name: summary-model
+  templates:
+  - name: pipeline
+    dag:
+      tasks:
+      # Step 1: Code Review (AI, async — polled via Requeue)
+      - name: code-review
+        template: agent-exec
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.review-model}}"
+          - name: task
+            value: |
+              You are a senior Go security auditor. Review this code thoroughly:
+              ```go
+              package main
+
+              import (
+                  "database/sql"
+                  "fmt"
+              )
+
+              type User struct {
+                  ID       int
+                  Name     string
+                  Email    string
+                  Password string
+              }
+
+              func GetUser(db *sql.DB, userID string) (*User, error) {
+                  query := fmt.Sprintf("SELECT id, name, email, password FROM users WHERE id = '%s'", userID)
+                  row := db.QueryRow(query)
+                  var u User
+                  err := row.Scan(&u.ID, &u.Name, &u.Email, &u.Password)
+                  if err != nil {
+                      return nil, err
+                  }
+                  return &u, nil
+              }
+
+              func CreateUser(db *sql.DB, name, email, password string) error {
+                  query := fmt.Sprintf("INSERT INTO users (name, email, password) VALUES ('%s', '%s', '%s')", name, email, password)
+                  _, err := db.Exec(query)
+                  return err
+              }
+
+              func main() {
+                  db, _ := sql.Open("mysql", "user:pass@/db")
+                  userID := "1 OR 1=1"
+                  user, _ := GetUser(db, userID)
+                  fmt.Println(user.Email)
+              }
+              ```
+              Identify ALL security issues, bugs, and code quality problems.
+              Output JSON: {"issues":[{"severity":"high|medium|low","file":"main.go","line":N,"category":"security|bug|style","description":"..."}],"score":N}
+
+      # Step 2a: Generate Fix (AI, async)
+      - name: generate-fix
+        template: agent-exec
+        dependencies: [code-review]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.fix-model}}"
+          - name: task
+            value: |
+              Fix ALL issues in this Go code. Specifically:
+              1. Replace SQL string concatenation with parameterized queries
+              2. Hash passwords using bcrypt before storage
+              3. Add proper error handling for all database operations
+              4. Add input validation for email format and password strength
+              5. Fix the ignored error from sql.Open
+              6. Add context support for cancellation
+              Output the COMPLETE fixed Go code with all imports.
+
+      # Step 2b: Generate Unit Tests (AI, async) — parallel
+      - name: generate-tests
+        template: agent-exec
+        dependencies: [code-review]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.test-model}}"
+          - name: task
+            value: |
+              Generate comprehensive Go unit tests for a user management module.
+              Must cover: SQL injection, valid retrieval, missing rows, empty input,
+              invalid email, weak password, DB errors, duplicate email.
+              Use testify/assert and go-sqlmock. Output complete test file.
+
+      # Step 3: Generate PR Summary (AI, async)
+      - name: summary
+        template: agent-exec
+        dependencies: [generate-fix, generate-tests]
+        arguments:
+          parameters:
+          - name: model
+            value: "{{workflow.parameters.summary-model}}"
+          - name: task
+            value: |
+              Generate a professional PR description for a Go security fix.
+              Include sections: Title, Root Cause, Changes, Testing, Security Impact, Checklist.
+              Original: SQL injection + plaintext passwords → Fixed: parameterized queries + bcrypt.
+
+  # ── Agent Executor Template (async by default) ──
+  - name: agent-exec
+    inputs:
+      parameters:
+      - name: model
+      - name: task
+    plugin:
+      agent:
+        runtime: llm
+        model: "{{inputs.parameters.model}}"
+        task: "{{inputs.parameters.task}}"
+        temperature: 0.1
+        maxTokens: 8192
+        topP: 0.9
+        outputFormat: json

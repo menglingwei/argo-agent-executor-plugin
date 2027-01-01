@@ -1,0 +1,41 @@
+# Reusable WorkflowTemplate: Agent Executor
+# Install: kubectl apply -n argo -f workflow-template-agent-executor.yaml
+# Usage in workflow:
+#   - name: my-task
+#     templateRef:
+#       name: agent-executor
+#       template: agent-exec
+#     arguments:
+#       parameters:
+#       - name: model
+#         value: "qwen3.8-max"
+#       - name: task
+#         value: "Review this code..."
+---
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: agent-executor
+spec:
+  entrypoint: agent-exec
+  ttlStrategy:
+    secondsAfterCompletion: 600
+  podGC:
+    strategy: OnPodCompletion
+  templates:
+  - name: agent-exec
+    inputs:
+      parameters:
+      - name: model
+      - name: task
+      - name: temperature
+        default: "0.1"
+      - name: outputFormat
+        default: "json"
+    plugin:
+      agent:
+        runtime: llm
+        model: "{{inputs.parameters.model}}"
+        task: "{{inputs.parameters.task}}"
+        temperature: "{{inputs.parameters.temperature}}"
+        outputFormat: "{{inputs.parameters.outputFormat}}"

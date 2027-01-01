@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ExecutorPlugin
+metadata:
+  name: agent
+spec:
+  sidecar:
+    container:
+      name: agent-executor
+      image: ghcr.io/menglingwei/agent-executor-plugin:v0.1.0
+      imagePullPolicy: IfNotPresent
+      command: [/plugin]
+      ports:
+      - containerPort: 4357
+      env:
+      - name: AI_DEFAULT_PROVIDER
+        value: dashscope
+      - name: AI_DASHSCOPE_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: ai-dashscope-creds
+            key: api-key
+      - name: AI_DASHSCOPE_BASE_URL
+        valueFrom:
+          secretKeyRef:
+            name: ai-dashscope-creds
+            key: base-url
+            optional: true
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "250m"
+        limits:
+          memory: "128Mi"
+          cpu: "500m"
+      securityContext:
+        runAsNonRoot: false
