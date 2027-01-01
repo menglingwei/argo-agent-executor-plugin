@@ -32,6 +32,18 @@ make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
 ```
 其他集群可设置 DOCKER_REPO 和 VERSION，依次执行 make docker-build-push 和 make plugin-install（两次传入相同变量）。默认镜像为 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.0`.
 
+### 发布通用模板
+
+安装插件后，核对当前集群和命名空间。如果已有同名模板，请先检查差异再更新。示例依赖 argo-workflow 服务账号、对应的 Token Secret 和 WorkflowTaskSet 权限。节点必须能取得插件镜像。Kind 本地加载的镜像不代表已在公共仓库发布。
+
+```sh
+kubectl config current-context
+kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
+kubectl -n argo get workflowtemplate agent-executor
+```
+
+交付时提供命名空间、服务账号、可用模型名和[客户操作指南](docs/user-guide.zh-CN.md)。先按指南确认首次调用返回 `ARGO_OK`。模型密钥保留在集群 Secret 中。
+
 ## 3. 验证
 
 在专用 Kind 环境中执行完整回归，先确认命名空间内没有 `agent-input` 或 `agent-policy`。以下命令提交 16 个工作流，包含 11 个成功场景、1 个预期 Failed 和 4 个预期 Error。脚本核对具体原因，临时配置在结束后删除。真实推理会消耗额度。
@@ -53,7 +65,7 @@ make kind-examples-test
 
 [传递结果的工作流](examples/demo-result-handoff.yaml)临时创建 agent-input，写入随机 note。若已有同名配置则停止，退出时仅清理本次输入。[限制测试工作流](examples/demo-limits.yaml)预期为 Failed，两个分支必须各记录一次对应原因。若模型在一秒内完成或未按要求调用工具，脚本会判定未通过。部分示例会在完成 600 秒后清理，可在过期前用 `argo get -n argo NAME` 查看。下列额外示例也会消耗额度。
 
-先将 MODEL 设置为账号可用的模型名，查看日志前将 WORKFLOW 设置为提交返回的工作流名。最后两条命令用于可选的通用模板。
+先将 MODEL 设置为账号可用的模型名，查看日志前将 WORKFLOW 设置为提交返回的工作流名。最后一条命令用于可选的通用模板。
 
 ```sh
 kubectl -n argo logs deploy/argo-workflows-workflow-controller | grep 'Executor plugin added'
@@ -62,7 +74,6 @@ argo submit -n argo examples/demo-long-task.yaml \
   -p test-model="$MODEL" -p summary-model="$MODEL"
 kubectl -n argo get wf
 kubectl -n argo logs -l "workflows.argoproj.io/workflow=$WORKFLOW" -c agent-executor
-kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
 argo submit -n argo --serviceaccount argo-workflow --from workflowtemplate/agent-executor \
   -p model="$MODEL" -p systemPrompt="Respond in Chinese." -p task="List three Go review checks"
 ```

@@ -32,6 +32,18 @@ make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
 ```
 For other clusters run make docker-build-push and make plugin-install with the same DOCKER_REPO and VERSION overrides. The default image is `ghcr.io/menglingwei/agent-executor-plugin:v0.3.0`.
 
+### Publish the reusable template
+
+Once the plugin is installed, confirm the target context and namespace. Review any existing template before applying changes. The sample expects the argo-workflow service account, its token Secret and WorkflowTaskSet permissions. The plugin image must be available to the nodes. A local Kind image does not imply a public registry release.
+
+```sh
+kubectl config current-context
+kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
+kubectl -n argo get workflowtemplate agent-executor
+```
+
+Give users the namespace, service account, model names and [user guide](docs/user-guide.en.md). Verify the first request returns `ARGO_OK` before handing over. Keep the API key in the cluster Secret.
+
 ## 3. Verify
 
 Use a dedicated Kind namespace without `agent-input` or `agent-policy`. The full regression runs 16 Workflows. Expect 11 successes, one Failed and four Error outcomes. The scripts check rejection reasons and remove temporary configuration. Live calls consume quota.
@@ -53,7 +65,7 @@ Both LLM pipelines use the bundled Go example as source. The fix and test steps 
 
 The [handoff Workflow](examples/demo-result-handoff.yaml) uses a temporary agent-input ConfigMap with a random note. Existing data blocks the run. The script removes only the input it created. The [limits Workflow](examples/demo-limits.yaml) deliberately fails. Each branch must log its specific reason once. A very fast model or a model ignoring the tool request can fail this check. Inspect the runs before their TTL expires with `argo get -n argo NAME`. The following examples also consume quota.
 
-Set MODEL to a model available to your account. Set WORKFLOW to the submitted workflow name before reading logs. The final two commands demonstrate the optional reusable template.
+Set MODEL to a model available to your account. Set WORKFLOW to the submitted workflow name before reading logs. The last command uses the installed template.
 
 ```sh
 kubectl -n argo logs deploy/argo-workflows-workflow-controller | grep 'Executor plugin added'
@@ -62,7 +74,6 @@ argo submit -n argo examples/demo-long-task.yaml \
   -p test-model="$MODEL" -p summary-model="$MODEL"
 kubectl -n argo get wf
 kubectl -n argo logs -l "workflows.argoproj.io/workflow=$WORKFLOW" -c agent-executor
-kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
 argo submit -n argo --serviceaccount argo-workflow --from workflowtemplate/agent-executor \
   -p model="$MODEL" -p systemPrompt="Respond in Chinese." -p task="List three Go review checks"
 ```

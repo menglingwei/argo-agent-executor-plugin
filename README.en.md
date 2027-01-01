@@ -1,0 +1,62 @@
+# Argo Agent Executor Plugin
+
+[简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Design](docs/design.en.md)
+
+Run a model call or an Eino agent as an Argo Workflows step. Argo handles dependencies, parallelism and retries. The plugin runs the step and returns its final text in the `result` output parameter.
+
+## Start here
+
+- **Using an existing installation**　Follow the [user guide](docs/user-guide.en.md) to submit a task, verify the response `ARGO_OK` and try a read-only tool. You do not need a local model API key.
+- **Installing the plugin**　Follow the [deployment guide](deploy.en.md) to configure credentials, install the plugin and publish the reusable template. Share the namespace, service account and model names with users.
+
+| Task | Template entry point | Runtime |
+| --- | --- | --- |
+| Summarization, classification, image understanding | `agent-exec` | `llm` · One model call with optional SSE aggregation |
+| Reading inputs and reasoning across turns | `eino-exec` | `agent` · Eino loop with read-only tools |
+
+## Author a workflow
+
+This step belongs in `spec.templates`. Define the workflow parameter `model` first. See the [handoff example](examples/demo-result-handoff.yaml) for a complete workflow.
+
+```yaml
+- name: summarize
+  plugin:
+    agent:
+      runtime: llm
+      provider: dashscope
+      model: "{{workflow.parameters.model}}"
+      systemPrompt: "Summarize the change in one sentence."
+      task: "Added system prompts and fixed timeout logging."
+      timeout: 10m
+```
+
+Both runtimes require `provider`, `model` and `task`. The `systemPrompt` is optional. A custom Agent step also needs a unique `taskId` and a list of `tools`. The [reusable template](examples/workflow-template-agent-executor.yaml) selects `dashscope` and supplies tools for the Eino entry point.
+
+![LLM and Eino in one process](docs/diagrams/agent.en.svg)
+
+Polling does not reset the deadline. The plugin keeps task state in memory. A restart may repeat inference and incur additional charges. Only send approved data to the model.
+
+[Polling sequence](docs/diagrams/poll.en.svg) · [Timeouts and failures](docs/llm-runtime.en.md) · [Architecture decision](docs/adr/0003-in-process.en.md) · [Diagram sources](docs/diagrams/README.md)
+
+## Examples and verification
+
+| Example | What it demonstrates |
+| --- | --- |
+| [demo-agent-pipeline](examples/demo-agent-pipeline.yaml) | Four LLM steps and two timed pauses |
+| [demo-long-task](examples/demo-long-task.yaml) | Parallel requests and result aggregation |
+| [demo-result-handoff](examples/demo-result-handoff.yaml) | Generation, streaming and file lookup |
+| [eino-review](examples/eino-review.yaml) | Four multi-turn Agent steps. [Prepare inputs](deploy.en.md#5-run-eino-in-the-plugin) first. |
+| [demo-limits](examples/demo-limits.yaml) | Intentionally reaches both limits. Expect Failed. |
+
+Development requires Go 1.26 or later.
+
+```sh
+make build vet test
+argo lint --offline examples/demo*.yaml examples/workflow-template*.yaml examples/eino-review.yaml
+```
+
+Run the full suite in a dedicated Kind namespace without `agent-input` or `agent-policy`. It submits 16 Workflows and consumes model quota. See [deployment checks](deploy.en.md#3-verify) for individual suites.
+
+```sh
+make kind-regression MODEL=deepseek-v4.1-flash VISION_MODEL=qwen3.8-max
+```
