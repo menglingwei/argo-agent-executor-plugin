@@ -1,16 +1,16 @@
-# 贡献指南
+# Contributing
 
-**简体中文** · [English](CONTRIBUTING.en.md) · [项目首页](README.md)
+[简体中文](CONTRIBUTING.zh-CN.md) · **English** · [Overview](README.md)
 
-欢迎提交问题、文档改进和代码。疑似漏洞请走[私密报告渠道](SECURITY.md)，不要公开提交复现细节。
+We welcome bug reports, documentation and code. Use [private reporting](SECURITY.md) for suspected vulnerabilities. Keep reproduction details out of public issues.
 
-## 开始修改
+## Make a change
 
-1. 从最新的 `main` 创建分支。外部贡献者可以先 fork 仓库。涉及工作流接口、工具权限或执行边界的改动，请先在 Issue 说明目标和兼容性影响。
-2. 使用 Go 1.26 或更高版本。改动聚焦一个问题，补上对应测试。新 Go 文件沿用现有的版权和 SPDX 格式，保留已有作者声明。
-3. 同步中英文说明和示例。修改 `examples/plugin.yaml` 后执行 `make plugin-configmap`，一起提交生成的 ConfigMap。
+1. Branch from the latest `main`, using a fork if needed. Discuss workflow interface changes, tool access or execution boundaries in an issue first. Explain the intended behavior and compatibility impact.
+2. Use Go 1.26 or later. Keep each change focused and add regression tests. Follow the existing copyright and SPDX format for new Go files. Preserve existing author notices.
+3. Update both languages and relevant examples. After editing `examples/plugin.yaml`, run `make plugin-configmap` and commit the generated ConfigMap.
 
-## 提交前验证
+## Verify the change
 
 ```sh
 make fmt vet test build
@@ -18,19 +18,19 @@ go mod tidy -diff
 git diff --check
 ```
 
-依赖变更时用 Python 3 和 Go 1.26 执行 `make notices`。检查上游许可、NOTICE、嵌套组件和新增限制，提交更新后的 [第三方清单](THIRD_PARTY_NOTICES.txt) 及必要的[说明](licenses/README.md)。清单生成器不会替你做兼容性判断。
+For dependency changes, run `make notices` with Python 3 and Go 1.26. Review upstream terms, notices, nested components and new restrictions. Commit the [inventory](THIRD_PARTY_NOTICES.txt) and update [distribution notes](licenses/README.md) as needed. The generator cannot decide license compatibility.
 
-功能验收使用专用 Kind 集群中的 Argo Workflow 和真实模型。按[部署指南](deploy.md)准备凭据。测试会消耗模型额度，先确认输入可发送。没有环境时请在 PR 中说明，由维护者在合入前补验。
+Functional acceptance uses Argo Workflows on dedicated Kind with live models. Follow the [deployment guide](deploy.en.md) for credentials. Calls consume quota. Use approved inputs only. If you lack access, say so in the PR so a maintainer can verify before merge.
 
 ```sh
 make kind-test MODEL=deepseek-v4.1-flash
 make kind-regression MODEL=deepseek-v4.1-flash VISION_MODEL=qwen3.8-max
 ```
 
-第一条是快速检查，第二条包含第一条。涉及截断处理时，另执行 `make kind-truncation-test MODEL=deepseek-v4.1-flash`，核对预期失败原因。
+The second command includes the first smoke test. For truncation changes, also run `make kind-truncation-test MODEL=deepseek-v4.1-flash` and check the expected failure reason.
 
-## 提交 Pull Request
+## Open a pull request
 
-说明问题、行为变化、验证命令和结果。若提供工作流记录，请删除凭据、模型输入输出和私有地址。不要提交本地配置或二进制。
+Describe the problem, behavior change, commands and results. Redact credentials, model inputs and outputs, and private endpoints from workflow records. Exclude local settings and binaries.
 
-请只提交有权贡献的内容。按 [Apache License 2.0 第 5 条](LICENSE)，除非明确另有声明，有意提交并用于纳入项目的贡献适用该许可。引用第三方材料时请附来源及许可。
+Submit only material you have the right to contribute. Under section 5 of the [Apache License 2.0](LICENSE), contributions intentionally submitted for inclusion are licensed under those terms unless explicitly stated otherwise. Include sources and license terms for third-party material.

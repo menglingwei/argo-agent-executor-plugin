@@ -1,6 +1,6 @@
 # GHCR 镜像发布 / Publishing to GHCR
 
-[中文首页](../README.md) · [English overview](../README.en.md) · [CI](../.github/workflows/ci.yaml) · [Release](../.github/workflows/release.yaml)
+[中文首页](../README.zh-CN.md) · [English overview](../README.md) · [CI](../.github/workflows/ci.yaml) · [Release](../.github/workflows/release.yaml)
 
 ## 1. 本地检查 / Local checks
 

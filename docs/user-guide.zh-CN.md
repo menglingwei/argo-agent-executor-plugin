@@ -1,6 +1,6 @@
 # 客户操作指南 · Argo Agent Executor Plugin
 
-**简体中文** · [English](user-guide.en.md) · [项目首页](../README.md) · [管理员部署](../deploy.md)
+**简体中文** · [English](user-guide.en.md) · [项目首页](../README.zh-CN.md) · [管理员部署](../deploy.md)
 
 本指南使用已安装的 [WorkflowTemplate](../examples/workflow-template-agent-executor.yaml)。先用一条固定回复确认模型可用，再用 Eino 统计输入文件。两个示例都会调用真实模型，可能产生费用。只需要文本生成时，完成第 3 步即可。
 

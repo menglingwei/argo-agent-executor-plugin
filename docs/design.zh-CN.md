@@ -49,6 +49,6 @@ Argo 决定哪个步骤可以开始、何时重试和如何消费输出。插件
 
 ## 5. 验收
 
-在本地 Kind 执行 `make kind-examples-test MODEL=<模型名>`，通过 Argo Workflow 验证[全部示例](../README.md)。[正向验收](../testdata/kind/test.sh)检查普通推理、SSE、DAG 参数传递和 Eino 文件读取。[负向验收](../testdata/kind/limits.sh)核对一秒超时与轮数耗尽的节点状态及插件日志。模拟响应和直接调用模型 API 均不能替代验收。MCP 需要另行接入真实服务并通过工作流验证。
+在本地 Kind 执行 `make kind-examples-test MODEL=<模型名>`，通过 Argo Workflow 验证[全部示例](../README.zh-CN.md)。[正向验收](../testdata/kind/test.sh)检查普通推理、SSE、DAG 参数传递和 Eino 文件读取。[负向验收](../testdata/kind/limits.sh)核对一秒超时与轮数耗尽的节点状态及插件日志。模拟响应和直接调用模型 API 均不能替代验收。MCP 需要另行接入真实服务并通过工作流验证。
 
 两种运行时都只在节点错误中报告受控的失败原因和可用的 HTTP 状态码。供应商响应正文不会写入节点错误或日志。完整回归见[部署指南](../deploy.md#3-验证)。

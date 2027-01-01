@@ -49,6 +49,6 @@ The [Eino pipeline](../examples/eino-review.yaml) shares the gated LLM DAG. The 
 
 ## 5. Acceptance
 
-Run `make kind-examples-test MODEL=<model>` for the [full example suite](../README.en.md) on local Kind with a real model. The [positive check](../testdata/kind/test.sh) verifies a regular completion, SSE, DAG handoff and an Eino file read. The [negative check](../testdata/kind/limits.sh) verifies a one-second deadline and an exhausted turn budget against node states and sidecar logs. A simulated response or a direct API request cannot establish acceptance. MCP requires a separate live server and Workflow.
+Run `make kind-examples-test MODEL=<model>` for the [full example suite](../README.md) on local Kind with a real model. The [positive check](../testdata/kind/test.sh) verifies a regular completion, SSE, DAG handoff and an Eino file read. The [negative check](../testdata/kind/limits.sh) verifies a one-second deadline and an exhausted turn budget against node states and sidecar logs. A simulated response or a direct API request cannot establish acceptance. MCP requires a separate live server and Workflow.
 
 Both runtimes report a controlled failure reason and the HTTP status when available. Provider error bodies stay out of node messages and logs. See the [deployment guide](../deploy.en.md#3-verify) for the full regression suite.

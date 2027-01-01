@@ -1,6 +1,6 @@
 # User guide · Argo Agent Executor Plugin
 
-[简体中文](user-guide.zh-CN.md) · **English** · [Overview](../README.en.md) · [Administrator setup](../deploy.en.md)
+[简体中文](user-guide.zh-CN.md) · **English** · [Overview](../README.md) · [Administrator setup](../deploy.en.md)
 
 Use the installed [WorkflowTemplate](../examples/workflow-template-agent-executor.yaml) to verify a model response, then count input files with Eino. Both examples use a live model and may incur charges. For text generation alone, stop after step 3.
 
