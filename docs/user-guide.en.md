@@ -15,9 +15,10 @@ kubectl config current-context
 kubectl -n "$NS" get workflowtemplate agent-executor
 kubectl auth can-i create workflows.argoproj.io -n "$NS"
 kubectl auth can-i get workflows.argoproj.io -n "$NS"
+kubectl auth can-i watch workflows.argoproj.io -n "$NS"
 ```
 
-Confirm the intended cluster, a template named `agent-executor` and two `yes` responses. If the template is missing, ask an administrator to [install the plugin and template](../deploy.en.md#2-install-on-kind). The wait command also requires permission to watch workflow status.
+Confirm the intended cluster, a template named `agent-executor` and three `yes` responses. If the template is missing, ask an administrator to [install the plugin and template](../deploy.en.md#2-permissions-and-installation). The wait command also requires permission to watch workflow status.
 
 > Prompts and results appear in Argo records. Keep secrets, personal data and unapproved code out of workflows. Tool results may also reach the model.
 

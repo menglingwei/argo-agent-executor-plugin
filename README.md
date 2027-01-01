@@ -1,6 +1,6 @@
 # Argo Agent Executor Plugin
 
-**简体中文** · [English](README.en.md)　|　[客户操作指南](docs/user-guide.zh-CN.md) · [管理员部署](deploy.md) · [系统设计](docs/design.zh-CN.md) · [镜像发布](docs/release.md)
+**简体中文** · [English](README.en.md)　|　[客户操作指南](docs/user-guide.zh-CN.md) · [管理员部署](deploy.md) · [兼容性矩阵](docs/compatibility.md) · [系统设计](docs/design.zh-CN.md) · [镜像发布](docs/release.md)
 
 [![Apache License 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE) · [贡献指南](CONTRIBUTING.md) · [私密漏洞报告](SECURITY.md)
 

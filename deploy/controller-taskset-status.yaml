@@ -1,0 +1,23 @@
+# Optional. Only for controllers missing patch on workflowtasksets/status.
+# Match the controller ServiceAccount name AND namespace before applying.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agent-controller-taskset-status
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["workflowtasksets/status"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-controller-taskset-status
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agent-controller-taskset-status
+subjects:
+  - kind: ServiceAccount
+    name: argo
+    namespace: argo

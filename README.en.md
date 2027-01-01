@@ -1,6 +1,6 @@
 # Argo Agent Executor Plugin
 
-[简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Design](docs/design.en.md) · [Publishing to GHCR](docs/release.md)
+[简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Compatibility](docs/compatibility.md) · [Design](docs/design.en.md) · [Publishing to GHCR](docs/release.md)
 
 [![Apache License 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE) · [Contributing](CONTRIBUTING.en.md) · [Report a vulnerability](SECURITY.en.md)
 

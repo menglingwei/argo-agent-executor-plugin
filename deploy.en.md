@@ -2,47 +2,110 @@
 
 [中文](deploy.md) | [English](deploy.en.md)
 
-## 1. Prerequisites
+## 1. Connect to Argo Workflows
 
-The project follows an N-1 policy and currently requires Go 1.26.0 or later. Docker builds use `golang:1.26-alpine`. Local development can use Go 1.27.
+Run from the repository root with kubectl, argo and jq. The GHCR image needs no local Go, Docker or Kind installation. See the [tested versions](docs/compatibility.md). These examples place the controller and Workflows in `argo`. For split installations, ensure the controller watches the Workflow namespace. Place the RBAC, Secrets, plugin ConfigMap and template in the Workflow namespace. Use a trusted namespace. Users who can submit arbitrary Pods or Workflows may be able to use its model credentials.
 
-Install Docker, kubectl, Kind, Helm and the Argo CLI. These examples target Argo Workflows v4.1.8 in the argo namespace. For an existing cluster, check that the controller enables executor plugins and the argo-workflow service account has Agent permissions. For a new installation use the following starting point.
+### Existing installation
 
-```sh
-helm repo add argo https://argoproj.github.io/argo-helm
-helm install argo-workflows argo/argo-workflows \
-  --namespace argo --create-namespace \
-  --set crds.install=true \
-  --set controller.containerRuntimeExecutor=emissary \
-  --set 'controller.extraEnv[0].name=ARGO_EXECUTOR_PLUGINS' \
-  --set-string 'controller.extraEnv[0].value=true' \
-  --set workflow.serviceAccount.create=true \
-  --set workflow.rbac.create=true
-```
-
-## 2. Install on Kind
-
-Run from the repository root with kubectl targeting the intended Kind cluster. Set DASHSCOPE_KEY_FILE to a file outside the repository containing only the key without a trailing newline. Skip creation if the Secret exists.
-
-```sh
-kubectl -n argo create secret generic ai-dashscope-creds \
-  --from-file=api-key="$DASHSCOPE_KEY_FILE" \
-  --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
-make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
-```
-For other clusters run make docker-build-push and make plugin-install with the same DOCKER_REPO and VERSION overrides. The default image is `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`.
-
-### Publish the reusable template
-
-Once the plugin is installed, confirm the target context and namespace. Review any existing template before applying changes. The sample expects the argo-workflow service account, its token Secret and WorkflowTaskSet permissions. The plugin image must be available to the nodes. A local Kind image does not imply a public registry release.
+If you installed from [Argo Workflows Releases](https://github.com/argoproj/argo-workflows/releases), keep that installation. Find your controller Deployment and adjust the variables before continuing. The release manifests use `workflow-controller`. The Helm example below uses `argo-workflows-workflow-controller`.
 
 ```sh
 kubectl config current-context
-kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
-kubectl -n argo get workflowtemplate agent-executor
+kubectl get deploy -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGES:.spec.template.spec.containers[*].image'
+kubectl get crd workflows.argoproj.io workflowtemplates.argoproj.io workflowtasksets.argoproj.io
+export NS=argo CTRL_NS=argo CTRL=workflow-controller
+CTRL_SA=$(kubectl -n "$CTRL_NS" get deploy "$CTRL" -o jsonpath='{.spec.template.spec.serviceAccountName}')
+echo "$CTRL_SA"
+kubectl -n "$CTRL_NS" get deploy "$CTRL" -o json |
+  jq '.spec.template.spec.containers[].env[]? | select(.name=="ARGO_EXECUTOR_PLUGINS")'
+kubectl -n "$NS" get sa argo-workflow --ignore-not-found
+kubectl -n "$NS" get secret argo-workflow.service-account-token --ignore-not-found
 ```
 
-Give users the namespace, service account, model names and [user guide](docs/user-guide.en.md). Verify the first request returns `ARGO_OK` before handing over. Keep the API key in the cluster Secret.
+Check the [Executor Plugins](https://argo-workflows.readthedocs.io/en/latest/executor_plugins/) setting. If disabled, merge it into Helm or GitOps values without overwriting other environment variables. For directly managed Deployments the following commands roll the controller.
+
+```sh
+kubectl -n "$CTRL_NS" set env deployment/"$CTRL" ARGO_EXECUTOR_PLUGINS=true
+kubectl -n "$CTRL_NS" rollout status deployment/"$CTRL"
+```
+
+### Optional Helm setup for a new cluster
+
+Skip if Argo is already installed. This installs chart 2.0.23 with Argo Workflows v4.1.8. Continue to [permission checks](#permission-checks) after installation. Confirm that your policy permits the long-lived token Secret created here.
+
+```sh
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update argo
+helm install argo-workflows argo/argo-workflows --version 2.0.23 \
+  --namespace argo --create-namespace \
+  --set 'controller.workflowNamespaces[0]=argo' \
+  --set 'controller.extraEnv[0].name=ARGO_EXECUTOR_PLUGINS' \
+  --set-string 'controller.extraEnv[0].value=true' \
+  --set workflow.serviceAccount.create=true \
+  --set workflow.serviceAccount.createSecret=true \
+  --set workflow.rbac.create=true \
+  --set workflow.rbac.agentPermissions=true
+
+export NS=argo CTRL_NS=argo CTRL=argo-workflows-workflow-controller
+kubectl -n "$CTRL_NS" rollout status deployment/"$CTRL"
+CTRL_SA=$(kubectl -n "$CTRL_NS" get deploy "$CTRL" -o jsonpath='{.spec.template.spec.serviceAccountName}')
+kubectl -n "$NS" get sa argo-workflow
+kubectl -n "$NS" get secret argo-workflow.service-account-token
+```
+
+## 2. Permissions and installation
+
+The plugin sidecar disables automatic ServiceAccount token mounting and gets its model configuration from environment variables. It needs no API permissions to read Secrets or create Pods or Jobs. The Make target `plugin-install` only publishes plugin configuration. Check these identities separately.
+
+- **Argo Agent** uses the Workflow's `spec.serviceAccountName`. Examples use `argo-workflow`. Specify `--serviceaccount argo-workflow` for template submissions. Plugin-only steps were tested with watch on task sets and patch on their status. For ordinary container steps retain [create and patch on workflowtaskresults](https://argo-workflows.readthedocs.io/en/latest/workflow-rbac/).
+- **Workflow Controller** retains its Argo permissions. Check task set status writes separately.
+- **Submitters** use personal credentials. Check template read and Workflow submission and monitoring access in the [user guide](docs/user-guide.en.md). Never distribute the ServiceAccount token.
+
+### Workflow account
+
+The Helm example already provisions the account, Agent permissions and token. Skip to permission checks. For manual setup apply only missing resources. To reuse an account omit the first document and adjust the binding, Secret name and annotation, Workflow and CLI account together. Only create the [long-lived token](https://kubernetes.io/docs/concepts/configuration/secret/#serviceaccount-token-secrets) in the second file when the Agent Pod references that named Secret. Kubernetes populates it. Never commit its contents. If policy prohibits this, consult your administrator about credentials for your Argo version.
+
+```sh
+kubectl -n "$NS" apply -f deploy/agent-rbac.yaml
+kubectl -n "$NS" apply -f deploy/agent-token.yaml
+```
+
+### Permission checks
+
+These checks require impersonation privileges. Expect three `yes` responses. Apply individual files as needed. Avoid applying the whole `deploy/` directory.
+
+```sh
+WF_USER="system:serviceaccount:$NS:argo-workflow"
+CTRL_USER="system:serviceaccount:$CTRL_NS:$CTRL_SA"
+kubectl -n "$NS" auth can-i watch workflowtasksets.argoproj.io --as="$WF_USER"
+kubectl -n "$NS" auth can-i patch workflowtasksets.argoproj.io --subresource=status --as="$WF_USER"
+kubectl -n "$NS" auth can-i patch workflowtasksets.argoproj.io --subresource=status --as="$CTRL_USER"
+```
+
+If either of the first two checks fails, review the Workflow account and [RoleBinding](deploy/agent-rbac.yaml). Only if the last check returns `no`, match the [controller binding](deploy/controller-taskset-status.yaml) subject to `CTRL_SA` and `CTRL_NS` before applying, then recheck. It defaults to the `argo` account in namespace `argo`.
+
+```sh
+kubectl -n "$NS" apply -f deploy/controller-taskset-status.yaml
+```
+
+### Install the plugin and template
+
+Use the generated ConfigMap. Keep `examples/plugin.yaml` as build input only.
+
+Nodes must reach `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1` and Pods must reach the model API. Review existing resources first. Skip creation if the model Secret exists. Otherwise set `DASHSCOPE_KEY_FILE` to a file outside the repository containing just the key without a trailing newline. Adjust the endpoint for your region and plan.
+
+```sh
+kubectl -n "$NS" create secret generic ai-dashscope-creds \
+  --from-file=api-key="${DASHSCOPE_KEY_FILE:?Set DASHSCOPE_KEY_FILE}" \
+  --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
+kubectl -n "$NS" apply -f examples/agent-executor-plugin-configmap.yaml
+kubectl -n "$NS" apply -f examples/workflow-template-agent-executor.yaml
+kubectl -n "$NS" get cm agent-executor-plugin
+kubectl -n "$NS" get workflowtemplate agent-executor
+```
+
+Verify `ARGO_OK` with the [user guide](docs/user-guide.en.md), then run the [multi-step check](docs/compatibility.md). Start a new Workflow to pick up plugin changes. For `FailedMount`, check the Secret name with `kubectl -n "$NS" describe pod POD_NAME`. If the DAG stalls after step one, look for `forbidden` in controller logs and repeat the third check. For permission errors in the Agent main container inspect the first two checks and actual Workflow account.
 
 ## 3. Verify
 
@@ -68,7 +131,7 @@ The [handoff Workflow](examples/demo-result-handoff.yaml) uses a temporary agent
 Set MODEL to a model available to your account. Set WORKFLOW to the submitted workflow name before reading logs. The last command uses the installed template.
 
 ```sh
-kubectl -n argo logs deploy/argo-workflows-workflow-controller | grep 'Executor plugin added'
+kubectl -n "$CTRL_NS" logs deploy/"$CTRL" | grep 'Executor plugin added'
 argo submit -n argo examples/demo-long-task.yaml \
   -p review-model="$MODEL" -p fix-model="$MODEL" \
   -p test-model="$MODEL" -p summary-model="$MODEL"

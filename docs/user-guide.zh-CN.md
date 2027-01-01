@@ -15,9 +15,10 @@ kubectl config current-context
 kubectl -n "$NS" get workflowtemplate agent-executor
 kubectl auth can-i create workflows.argoproj.io -n "$NS"
 kubectl auth can-i get workflows.argoproj.io -n "$NS"
+kubectl auth can-i watch workflows.argoproj.io -n "$NS"
 ```
 
-确认集群上下文正确、模板名为 `agent-executor`、两次权限检查都返回 `yes`。若模板不存在，先请管理员完成[安装和模板发布](../deploy.md#2-安装到-kind)。`argo wait` 还需要查看工作流状态变化的权限。
+确认集群上下文正确、模板名为 `agent-executor`、三次权限检查都返回 `yes`。若模板不存在，先请管理员完成[安装和模板发布](../deploy.md#2-权限与安装)。`argo wait` 还需要查看工作流状态变化的权限。
 
 > 提示词和结果会出现在 Argo 记录中。不要输入密钥、客户隐私或未经授权的代码。工具读取的数据也可能发送给模型。
 

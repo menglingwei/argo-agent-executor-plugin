@@ -2,47 +2,110 @@
 
 [中文](deploy.md) | [English](deploy.en.md)
 
-## 1. 环境准备
+## 1. 接入 Argo Workflows
 
-项目采用 N-1 策略，当前最低版本为 Go 1.26.0。Docker 使用 `golang:1.26-alpine` 构建，本地开发可使用 Go 1.27。
+在仓库根目录操作，准备 kubectl、argo 和 jq。直接使用 GHCR 镜像无需 Go、Docker 或 Kind。先看[版本实测记录](docs/compatibility.md)。下文以工作流和控制器同在 `argo` 为例。分开部署时，确保控制器监听工作流命名空间，并将 RBAC、Secret、插件 ConfigMap 和模板放在工作流命名空间。只在可信命名空间启用插件，能提交任意 Pod 或 Workflow 的用户可能使用该命名空间的模型凭据。
 
-准备 Docker、kubectl、Kind、Helm 和 Argo CLI。以下使用 Argo Workflows v4.1.8 和 argo 命名空间。已有集群请检查控制器已启用执行插件，并确认 argo-workflow 服务账号具备 Agent 所需权限。新安装可参考以下命令。
+### 已有集群
 
-```sh
-helm repo add argo https://argoproj.github.io/argo-helm
-helm install argo-workflows argo/argo-workflows \
-  --namespace argo --create-namespace \
-  --set crds.install=true \
-  --set controller.containerRuntimeExecutor=emissary \
-  --set 'controller.extraEnv[0].name=ARGO_EXECUTOR_PLUGINS' \
-  --set-string 'controller.extraEnv[0].value=true' \
-  --set workflow.serviceAccount.create=true \
-  --set workflow.rbac.create=true
-```
-
-## 2. 安装到 Kind
-
-在仓库根目录执行。确认 kubectl 指向目标 Kind 集群。DASHSCOPE_KEY_FILE 应指向仓库外仅含密钥且无末尾换行的文件。已有同名 Secret 时跳过创建。
-
-```sh
-kubectl -n argo create secret generic ai-dashscope-creds \
-  --from-file=api-key="$DASHSCOPE_KEY_FILE" \
-  --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
-make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
-```
-其他集群可设置 DOCKER_REPO 和 VERSION，依次执行 make docker-build-push 和 make plugin-install（两次传入相同变量）。默认镜像为 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`.
-
-### 发布通用模板
-
-安装插件后，核对当前集群和命名空间。如果已有同名模板，请先检查差异再更新。示例依赖 argo-workflow 服务账号、对应的 Token Secret 和 WorkflowTaskSet 权限。节点必须能取得插件镜像。Kind 本地加载的镜像不代表已在公共仓库发布。
+从上游 [Argo Workflows Releases](https://github.com/argoproj/argo-workflows/releases) 安装过 Argo 的用户可直接沿用现有安装。先找到实际的控制器 Deployment，再按实际值设置变量。官方安装清单通常使用 `workflow-controller`，下文 Helm 示例使用 `argo-workflows-workflow-controller`。
 
 ```sh
 kubectl config current-context
-kubectl -n argo apply -f examples/workflow-template-agent-executor.yaml
-kubectl -n argo get workflowtemplate agent-executor
+kubectl get deploy -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGES:.spec.template.spec.containers[*].image'
+kubectl get crd workflows.argoproj.io workflowtemplates.argoproj.io workflowtasksets.argoproj.io
+export NS=argo CTRL_NS=argo CTRL=workflow-controller
+CTRL_SA=$(kubectl -n "$CTRL_NS" get deploy "$CTRL" -o jsonpath='{.spec.template.spec.serviceAccountName}')
+echo "$CTRL_SA"
+kubectl -n "$CTRL_NS" get deploy "$CTRL" -o json |
+  jq '.spec.template.spec.containers[].env[]? | select(.name=="ARGO_EXECUTOR_PLUGINS")'
+kubectl -n "$NS" get sa argo-workflow --ignore-not-found
+kubectl -n "$NS" get secret argo-workflow.service-account-token --ignore-not-found
 ```
 
-交付时提供命名空间、服务账号、可用模型名和[客户操作指南](docs/user-guide.zh-CN.md)。先按指南确认首次调用返回 `ARGO_OK`。模型密钥保留在集群 Secret 中。
+检查 [Executor Plugins](https://argo-workflows.readthedocs.io/en/latest/executor_plugins/) 开关。若未启用，Helm 或 GitOps 环境应合并到原配置，保留其他环境变量。直接管理 Deployment 时可执行以下命令，会滚动更新控制器。
+
+```sh
+kubectl -n "$CTRL_NS" set env deployment/"$CTRL" ARGO_EXECUTOR_PLUGINS=true
+kubectl -n "$CTRL_NS" rollout status deployment/"$CTRL"
+```
+
+### 全新集群可选 Helm 安装
+
+已有 Argo 请跳过。以下命令安装 Chart 2.0.23 和 Argo Workflows v4.1.8。安装后直接进入[权限检查](#权限检查)。该配置创建长期 Token Secret，使用前确认集群策略允许。
+
+```sh
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update argo
+helm install argo-workflows argo/argo-workflows --version 2.0.23 \
+  --namespace argo --create-namespace \
+  --set 'controller.workflowNamespaces[0]=argo' \
+  --set 'controller.extraEnv[0].name=ARGO_EXECUTOR_PLUGINS' \
+  --set-string 'controller.extraEnv[0].value=true' \
+  --set workflow.serviceAccount.create=true \
+  --set workflow.serviceAccount.createSecret=true \
+  --set workflow.rbac.create=true \
+  --set workflow.rbac.agentPermissions=true
+
+export NS=argo CTRL_NS=argo CTRL=argo-workflows-workflow-controller
+kubectl -n "$CTRL_NS" rollout status deployment/"$CTRL"
+CTRL_SA=$(kubectl -n "$CTRL_NS" get deploy "$CTRL" -o jsonpath='{.spec.template.spec.serviceAccountName}')
+kubectl -n "$NS" get sa argo-workflow
+kubectl -n "$NS" get secret argo-workflow.service-account-token
+```
+
+## 2. 权限与安装
+
+插件容器禁用了 ServiceAccount Token 自动挂载，通过环境变量获取模型配置，无需给它读取 Secret、创建 Pod 或 Job 的权限。`plugin-install` 只发布插件配置。下面三种身份需要分开检查。
+
+- **Argo Agent** 使用 Workflow 的 `spec.serviceAccountName`。示例指定 `argo-workflow`，从模板提交时必须传 `--serviceaccount argo-workflow`。仅含插件步骤时，实测授予任务集 watch 和任务集状态 patch 即可。混用普通容器步骤还应保留 [Executor 所需的 workflowtaskresults create/patch](https://argo-workflows.readthedocs.io/en/latest/workflow-rbac/)。
+- **Workflow Controller** 保留 Argo 自带权限，另检查任务集状态写入。
+- **提交人** 使用自己的凭据，按[客户操作指南](docs/user-guide.zh-CN.md)检查模板读取和工作流提交、查看权限。不要分发服务账号 Token。
+
+### 工作流账号
+
+上面的 Helm 配置已提供账号、Agent 权限和 Token，直接进入权限检查。手动安装时只补缺少的资源。复用已有账号请略过第一个文档并同步替换绑定、Secret 名和注解、Workflow 及 CLI 账号。Agent Pod 引用指定名称的 Secret 时才创建第二个文件中的[长期令牌](https://kubernetes.io/docs/concepts/configuration/secret/#serviceaccount-token-secrets)，由 Kubernetes 填入，禁止提交实际内容。若策略禁止，请先与管理员确认该版本的凭据方案。
+
+```sh
+kubectl -n "$NS" apply -f deploy/agent-rbac.yaml
+kubectl -n "$NS" apply -f deploy/agent-token.yaml
+```
+
+### 权限检查
+
+以下命令需要管理员具备模拟身份权限，三项都应返回 `yes`。请逐个文件按需安装，避免直接应用整个 `deploy/` 目录。
+
+```sh
+WF_USER="system:serviceaccount:$NS:argo-workflow"
+CTRL_USER="system:serviceaccount:$CTRL_NS:$CTRL_SA"
+kubectl -n "$NS" auth can-i watch workflowtasksets.argoproj.io --as="$WF_USER"
+kubectl -n "$NS" auth can-i patch workflowtasksets.argoproj.io --subresource=status --as="$WF_USER"
+kubectl -n "$NS" auth can-i patch workflowtasksets.argoproj.io --subresource=status --as="$CTRL_USER"
+```
+
+前两项如有缺失，请检查工作流账号及 [RoleBinding](deploy/agent-rbac.yaml)。第三项返回 `no` 时，核对 [Controller 补充授权](deploy/controller-taskset-status.yaml) 的 subjects 与 `CTRL_SA`、`CTRL_NS` 一致后执行，再复查。默认只针对 `argo` 命名空间的 `argo` 账号。
+
+```sh
+kubectl -n "$NS" apply -f deploy/controller-taskset-status.yaml
+```
+
+### 发布插件和模板
+
+安装使用生成好的 ConfigMap。`examples/plugin.yaml` 是构建输入，请勿直接提交给 Kubernetes。
+
+节点需能拉取 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`，Pod 需能访问模型 API。先检查同名资源。已有模型 Secret 请跳过创建。否则设置 `DASHSCOPE_KEY_FILE` 为仓库外仅含密钥且无末尾换行的文件路径，按账号地域和套餐替换端点。
+
+```sh
+kubectl -n "$NS" create secret generic ai-dashscope-creds \
+  --from-file=api-key="${DASHSCOPE_KEY_FILE:?Set DASHSCOPE_KEY_FILE}" \
+  --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
+kubectl -n "$NS" apply -f examples/agent-executor-plugin-configmap.yaml
+kubectl -n "$NS" apply -f examples/workflow-template-agent-executor.yaml
+kubectl -n "$NS" get cm agent-executor-plugin
+kubectl -n "$NS" get workflowtemplate agent-executor
+```
+
+按[客户操作指南](docs/user-guide.zh-CN.md)确认返回 `ARGO_OK`，再跑[多步验收](docs/compatibility.md)。新建 Workflow 观察更新后的插件。若 Agent Pod 报 `FailedMount`，用 `kubectl -n "$NS" describe pod POD_NAME` 核对引用的 Secret 名。若第一步成功后卡住，检查控制器日志中的 `forbidden` 和上面第三项。若 Agent 主容器报权限不足，检查前两项和实际 Workflow 账号。
 
 ## 3. 验证
 
@@ -68,7 +131,7 @@ make kind-examples-test
 先将 MODEL 设置为账号可用的模型名，查看日志前将 WORKFLOW 设置为提交返回的工作流名。最后一条命令用于可选的通用模板。
 
 ```sh
-kubectl -n argo logs deploy/argo-workflows-workflow-controller | grep 'Executor plugin added'
+kubectl -n "$CTRL_NS" logs deploy/"$CTRL" | grep 'Executor plugin added'
 argo submit -n argo examples/demo-long-task.yaml \
   -p review-model="$MODEL" -p fix-model="$MODEL" \
   -p test-model="$MODEL" -p summary-model="$MODEL"
