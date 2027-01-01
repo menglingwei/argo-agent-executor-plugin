@@ -1,6 +1,6 @@
 # Argo Agent Executor Plugin
 
-[简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Design](docs/design.en.md)
+[简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Design](docs/design.en.md) · [Publishing to GHCR](docs/release.md)
 
 Run a model call or an Eino agent as an Argo Workflows step. Argo handles dependencies, parallelism and retries. The plugin runs the step and returns its final text in the `result` output parameter.
 

@@ -3,6 +3,8 @@ DOCKER_REPO := ghcr.io/menglingwei/agent-executor-plugin
 VERSION ?= v0.3.0
 KIND_CLUSTER ?= argo-plugin-test
 NAMESPACE ?= argo
+PLATFORMS ?= linux/amd64,linux/arm64
+REVISION ?= $(shell git rev-parse HEAD)
 IMAGE := $(DOCKER_REPO):$(VERSION)
 
 .DEFAULT_GOAL := help
@@ -44,12 +46,25 @@ tidy: ## Tidy and verify go modules
 
 ##@ Docker
 
-docker-build: ## Build Docker image
+# Keep the build context limited to the module and its vendored dependencies.
+define build_image
 	set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 		go mod vendor -o "$$tmp/vendor"; \
 		cp -R cmd internal Dockerfile go.mod go.sum "$$tmp"; \
-		docker build -t $(IMAGE) "$$tmp"
+		docker buildx build --build-arg VERSION=$(VERSION) --build-arg REVISION=$(REVISION) \
+			-t $(IMAGE) $(1) "$$tmp"
+endef
+
+docker-build: ## Build and load the native image
+	$(call build_image,--load)
 	docker tag $(IMAGE) $(DOCKER_REPO):latest
+
+.PHONY: docker-multi docker-release
+docker-multi: ## Load both platforms into a local containerd image store
+	$(call build_image,--platform $(PLATFORMS) --load)
+
+docker-release: ## Publish a multi-platform version and commit tag to the registry
+	$(call build_image,--platform $(PLATFORMS) --push -t $(DOCKER_REPO):sha-$(shell git rev-parse --short=7 HEAD) $(EXTRA_TAGS))
 
 docker-push: ## Push Docker image to registry
 	docker push $(IMAGE)

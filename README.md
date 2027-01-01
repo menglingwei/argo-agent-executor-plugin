@@ -1,6 +1,6 @@
 # Argo Agent Executor Plugin
 
-**简体中文** · [English](README.en.md)　|　[客户操作指南](docs/user-guide.zh-CN.md) · [管理员部署](deploy.md) · [系统设计](docs/design.zh-CN.md)
+**简体中文** · [English](README.en.md)　|　[客户操作指南](docs/user-guide.zh-CN.md) · [管理员部署](deploy.md) · [系统设计](docs/design.zh-CN.md) · [镜像发布](docs/release.md)
 
 在 Argo Workflows 中把模型调用或 Eino 智能体作为一个步骤运行。Argo 编排依赖、并行和重试，插件负责执行步骤并把最终文本写入输出参数 `result`。
 
