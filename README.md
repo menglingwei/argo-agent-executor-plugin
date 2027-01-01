@@ -2,6 +2,8 @@
 
 **简体中文** · [English](README.en.md)　|　[客户操作指南](docs/user-guide.zh-CN.md) · [管理员部署](deploy.md) · [系统设计](docs/design.zh-CN.md) · [镜像发布](docs/release.md)
 
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE) · [贡献指南](CONTRIBUTING.md) · [私密漏洞报告](SECURITY.md)
+
 在 Argo Workflows 中把模型调用或 Eino 智能体作为一个步骤运行。Argo 编排依赖、并行和重试，插件负责执行步骤并把最终文本写入输出参数 `result`。
 
 ## 从这里开始
@@ -60,3 +62,7 @@ argo lint --offline examples/demo*.yaml examples/workflow-template*.yaml example
 ```sh
 make kind-regression MODEL=deepseek-v4.1-flash VISION_MODEL=qwen3.8-max
 ```
+
+## 开源协议
+
+Copyright 2027 Menglingwei and contributors. 项目原创代码和文档采用 [Apache License 2.0](LICENSE)。依赖、证书包和架构图中的第三方材料保留各自的许可，详见[项目声明](NOTICE)、[第三方许可原文](THIRD_PARTY_NOTICES.txt)和[分发说明](licenses/README.md)。

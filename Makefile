@@ -44,13 +44,17 @@ tidy: ## Tidy and verify go modules
 	go mod tidy
 	go mod verify
 
+.PHONY: notices
+notices: ## Regenerate third-party notices using Python 3 and the Go module cache
+	python3 hack/notices.py
+
 ##@ Docker
 
 # Keep the build context limited to the module and its vendored dependencies.
 define build_image
 	set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 		go mod vendor -o "$$tmp/vendor"; \
-		cp -R cmd internal Dockerfile go.mod go.sum "$$tmp"; \
+		cp -R cmd internal Dockerfile go.mod go.sum LICENSE NOTICE THIRD_PARTY_NOTICES.txt licenses "$$tmp"; \
 		docker buildx build --build-arg VERSION=$(VERSION) --build-arg REVISION=$(REVISION) \
 			-t $(IMAGE) $(1) "$$tmp"
 endef

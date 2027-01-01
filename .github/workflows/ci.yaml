@@ -24,4 +24,9 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
       - run: go mod verify
+      - name: Check dependency notices
+        if: matrix.go == '1.26.x'
+        run: |
+          make notices
+          git diff --exit-code -- THIRD_PARTY_NOTICES.txt
       - run: make vet test build

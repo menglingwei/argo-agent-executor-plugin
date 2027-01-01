@@ -3,3 +3,7 @@
 !go.sum
 !cmd/
 !internal/
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.txt
+!licenses/

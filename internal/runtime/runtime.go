@@ -1,3 +1,6 @@
+// Copyright 2027 Menglingwei and contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // Package runtime defines the common per-attempt model execution contract.
 package runtime
 

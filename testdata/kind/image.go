@@ -1,3 +1,6 @@
+// Copyright 2027 Menglingwei and contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // Produce a small, self-contained visual input for the live Workflow.
 package main
 

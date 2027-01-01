@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · **English**　|　[User guide](docs/user-guide.en.md) · [Deployment](deploy.en.md) · [Design](docs/design.en.md) · [Publishing to GHCR](docs/release.md)
 
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE) · [Contributing](CONTRIBUTING.en.md) · [Report a vulnerability](SECURITY.en.md)
+
 Run a model call or an Eino agent as an Argo Workflows step. Argo handles dependencies, parallelism and retries. The plugin runs the step and returns its final text in the `result` output parameter.
 
 ## Start here
@@ -60,3 +62,7 @@ Run the full suite in a dedicated Kind namespace without `agent-input` or `agent
 ```sh
 make kind-regression MODEL=deepseek-v4.1-flash VISION_MODEL=qwen3.8-max
 ```
+
+## License
+
+Copyright 2027 Menglingwei and contributors. Original project code and documentation are licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE), [third-party texts](THIRD_PARTY_NOTICES.txt) and [distribution notes](licenses/README.md) for separate terms covering dependencies, the certificate bundle and diagrams.

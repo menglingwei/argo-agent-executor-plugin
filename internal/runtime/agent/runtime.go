@@ -1,3 +1,6 @@
+// Copyright 2027 Menglingwei and contributors
+// SPDX-License-Identifier: Apache-2.0
+
 // Package agent runs one Eino ReAct conversation per in-process task.
 package agent
 
