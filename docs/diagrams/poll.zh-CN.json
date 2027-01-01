@@ -1,0 +1,118 @@
+{
+  "meta": {
+    "locale": "zh-CN",
+    "output": "sequence.html",
+    "quality_profile": "showcase",
+    "title": "轮询与超时 · 一个步骤只有一个截止时间"
+  },
+  "participants": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "发起轮询"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "插件入口",
+      "sublabel": "查找任务"
+    },
+    {
+      "id": "task",
+      "type": "backend",
+      "label": "后台任务",
+      "sublabel": "持有截止时间"
+    },
+    {
+      "id": "model",
+      "type": "cloud",
+      "label": "模型服务",
+      "sublabel": "生成回复"
+    }
+  ],
+  "messages": [
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "首次提交模板",
+      "variant": "emphasis",
+      "id": "edge-91c8db64b77acc9c4d7e",
+      "y": 180
+    },
+    {
+      "from": "api",
+      "to": "task",
+      "label": "登记并启动任务",
+      "variant": "dashed",
+      "id": "edge-144d5acce69972f1f318",
+      "y": 210
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "Running · 默认 5 秒",
+      "variant": "return",
+      "id": "edge-72449d340500c94c818f",
+      "y": 240
+    },
+    {
+      "from": "task",
+      "to": "model",
+      "label": "限时调用模型",
+      "variant": "emphasis",
+      "id": "edge-18af7562bd27c17bc673",
+      "y": 270
+    },
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "用相同配置轮询",
+      "variant": "default",
+      "id": "edge-04cfd4f9227b1b765bd8",
+      "y": 300
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "仍在运行 · 不重置时限",
+      "variant": "return",
+      "id": "edge-276b762cad3085bd8627",
+      "y": 330
+    },
+    {
+      "from": "model",
+      "to": "task",
+      "label": "返回结果或请求失败",
+      "variant": "return",
+      "id": "edge-42126d1a0b7113fbb41e",
+      "y": 360
+    },
+    {
+      "from": "task",
+      "to": "api",
+      "label": "记录终态 · 超时记为 Failed",
+      "variant": "dashed",
+      "id": "edge-a7564465187048281663",
+      "y": 390
+    },
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "再次查询",
+      "variant": "default",
+      "id": "edge-ce898acd3de51c2f7383",
+      "y": 420
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "返回结果或失败原因",
+      "variant": "return",
+      "id": "edge-ef3dee96153e49b56db3",
+      "y": 450
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "sequence"
+}

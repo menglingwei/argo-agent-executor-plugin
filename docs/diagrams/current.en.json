@@ -1,0 +1,162 @@
+{
+  "meta": {
+    "locale": "en",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "title": "LLM runtime · One model call"
+  },
+  "components": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "Schedules polls",
+      "icon": "sync",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "http",
+      "type": "backend",
+      "label": "HTTP handler",
+      "sublabel": "Checks templates",
+      "icon": "gateway",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "executor",
+      "type": "backend",
+      "label": "Executor",
+      "sublabel": "Step deadline",
+      "icon": "server",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "tasks",
+      "type": "backend",
+      "label": "Task map",
+      "sublabel": "Process memory",
+      "icon": "cache",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "secret",
+      "type": "security",
+      "label": "K8s Secret",
+      "sublabel": "Key and endpoint",
+      "icon": "key",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "client",
+      "type": "backend",
+      "label": "In-process client",
+      "sublabel": "Stream or JSON",
+      "icon": "backend",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "model",
+      "type": "cloud",
+      "label": "Model API",
+      "sublabel": "OpenAI compatible",
+      "icon": "bot",
+      "row": 1,
+      "col": 3
+    }
+  ],
+  "connections": [
+    {
+      "from": "argo",
+      "to": "http",
+      "label": "Run or poll",
+      "variant": "emphasis",
+      "id": "edge-4cfbec3eb07df6793d04"
+    },
+    {
+      "from": "http",
+      "to": "argo",
+      "label": "Phase or error",
+      "variant": "default",
+      "id": "edge-6bf81d3e302bcabd7f50"
+    },
+    {
+      "from": "http",
+      "to": "executor",
+      "label": "Match agent",
+      "variant": "emphasis",
+      "id": "edge-d6b8047a639360c0576f"
+    },
+    {
+      "from": "executor",
+      "to": "http",
+      "label": "Result or failure",
+      "variant": "default",
+      "id": "edge-7f17e326e4dbfcf4bf7a"
+    },
+    {
+      "from": "executor",
+      "to": "tasks",
+      "label": "Read / write",
+      "variant": "default",
+      "id": "edge-a77c4b15daf0b1934e85"
+    },
+    {
+      "from": "executor",
+      "to": "client",
+      "label": "Async call",
+      "variant": "dashed",
+      "id": "edge-e4767aad6888d6639a5f"
+    },
+    {
+      "from": "secret",
+      "to": "client",
+      "label": "Configure",
+      "variant": "security",
+      "id": "edge-d63fdee5fed7f853d913"
+    },
+    {
+      "from": "client",
+      "to": "model",
+      "label": "Send chat",
+      "variant": "emphasis",
+      "id": "edge-0fd4a6196ca5f93977e1"
+    },
+    {
+      "from": "model",
+      "to": "client",
+      "label": "Reply or error",
+      "variant": "default",
+      "id": "edge-d3211011696dd158ca2d"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Template handling and state",
+      "wraps": [
+        "http",
+        "executor",
+        "tasks"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Inference",
+      "wraps": [
+        "client",
+        "model"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "grid"
+  }
+}

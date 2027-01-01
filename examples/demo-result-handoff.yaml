@@ -1,0 +1,79 @@
+# Live Kind acceptance. Requires the agent-input ConfigMap with a synthetic note.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: agent-live-
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: pipeline
+  activeDeadlineSeconds: 600
+  arguments:
+    parameters:
+    - name: model
+    - name: systemPrompt
+      value: ""
+    - name: task-timeout
+      value: ""
+    - name: max-turns
+      value: ""
+  templates:
+  - name: pipeline
+    dag:
+      tasks:
+      - name: generate
+        template: generate
+      - name: stream
+        dependencies: [generate]
+        template: stream
+        arguments:
+          parameters:
+          - name: word
+            value: "{{=tasks.generate.outputs.parameters.result}}"
+      - name: read
+        dependencies: [stream]
+        template: read
+        arguments:
+          parameters:
+          - name: filename
+            value: "{{=tasks.stream.outputs.parameters.result}}"
+  - name: generate
+    plugin:
+      agent:
+        runtime: llm
+        provider: dashscope
+        model: "{{workflow.parameters.model}}"
+        systemPrompt: "{{workflow.parameters.systemPrompt}}"
+        task: "Convert the word note to uppercase. Return only the four letters."
+        timeout: "{{workflow.parameters.task-timeout}}"
+        maxTokens: 512
+  - name: stream
+    inputs:
+      parameters:
+      - name: word
+    plugin:
+      agent:
+        runtime: llm
+        provider: dashscope
+        model: "{{workflow.parameters.model}}"
+        stream: true
+        systemPrompt: "{{workflow.parameters.systemPrompt}}"
+        task: "Convert this to lowercase. Return only the four letters. Input = {{inputs.parameters.word}}"
+        timeout: "{{workflow.parameters.task-timeout}}"
+        maxTokens: 512
+  - name: read
+    inputs:
+      parameters:
+      - name: filename
+    plugin:
+      agent:
+        runtime: agent
+        taskId: read
+        provider: dashscope
+        model: "{{workflow.parameters.model}}"
+        systemPrompt: "{{workflow.parameters.systemPrompt}}"
+        task: "Call read_file with path {{inputs.parameters.filename}}. Return the exact file contents only. No markdown or explanation."
+        tools: [read_file]
+        stream: true
+        maxTurns: "{{workflow.parameters.max-turns}}"
+        maxTokens: 1024
+        timeout: "{{workflow.parameters.task-timeout}}"

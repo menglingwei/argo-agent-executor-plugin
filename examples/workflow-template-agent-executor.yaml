@@ -8,7 +8,9 @@
 #     arguments:
 #       parameters:
 #       - name: model
-#         value: "qwen3.8-max"
+#         value: "{{workflow.parameters.model}}"
+#       - name: systemPrompt
+#         value: "You are a Go reviewer. Report actionable findings."
 #       - name: task
 #         value: "Review this code..."
 ---
@@ -28,6 +30,12 @@ spec:
       parameters:
       - name: model
       - name: task
+      - name: systemPrompt
+        default: ""
+      - name: image
+        default: ""
+      - name: task-timeout
+        default: ""
       - name: temperature
         default: "0.1"
       - name: outputFormat
@@ -35,7 +43,35 @@ spec:
     plugin:
       agent:
         runtime: llm
+        timeout: "{{inputs.parameters.task-timeout}}"
+        provider: dashscope
         model: "{{inputs.parameters.model}}"
+        systemPrompt: "{{inputs.parameters.systemPrompt}}"
         task: "{{inputs.parameters.task}}"
+        image: "{{inputs.parameters.image}}"
         temperature: "{{inputs.parameters.temperature}}"
         outputFormat: "{{inputs.parameters.outputFormat}}"
+
+  - name: eino-exec
+    inputs:
+      parameters:
+      - name: model
+      - name: taskId
+      - name: task
+      - name: systemPrompt
+        default: ""
+      - name: task-timeout
+        default: ""
+      - name: max-turns
+        default: ""
+    plugin:
+      agent:
+        runtime: agent
+        taskId: "{{inputs.parameters.taskId}}"
+        provider: dashscope
+        model: "{{inputs.parameters.model}}"
+        systemPrompt: "{{inputs.parameters.systemPrompt}}"
+        task: "{{inputs.parameters.task}}"
+        tools: [list_files, read_file]
+        timeout: "{{inputs.parameters.task-timeout}}"
+        maxTurns: "{{inputs.parameters.max-turns}}"

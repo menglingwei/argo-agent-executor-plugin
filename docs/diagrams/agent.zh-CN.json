@@ -1,0 +1,164 @@
+{
+  "meta": {
+    "locale": "zh-CN",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "title": "一个插件中的两种运行时"
+  },
+  "components": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "步骤轮询",
+      "icon": "sync",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "plugin",
+      "type": "backend",
+      "label": "执行器",
+      "sublabel": "内存任务表",
+      "icon": "gateway",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "llm",
+      "type": "backend",
+      "label": "LLM",
+      "sublabel": "单次推理",
+      "icon": "bot",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "只读工具",
+      "sublabel": "输入快照",
+      "icon": "tool",
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "eino",
+      "type": "backend",
+      "label": "Eino ReAct",
+      "sublabel": "多轮推理",
+      "icon": "bot",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "provider",
+      "type": "backend",
+      "label": "Provider",
+      "sublabel": "共享协议",
+      "icon": "server",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "mcp",
+      "type": "external",
+      "label": "MCP Server",
+      "sublabel": "已授权工具",
+      "icon": "cloud",
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "模型服务",
+      "sublabel": "兼容 OpenAI",
+      "icon": "cloud",
+      "row": 2,
+      "col": 2
+    }
+  ],
+  "connections": [
+    {
+      "from": "argo",
+      "to": "plugin",
+      "label": "提交与轮询",
+      "variant": "emphasis",
+      "id": "edge-4f1013a272bc83f01bb4"
+    },
+    {
+      "from": "plugin",
+      "to": "argo",
+      "label": "状态与结果",
+      "variant": "default",
+      "id": "edge-3b6591a63780940fb4a0"
+    },
+    {
+      "from": "plugin",
+      "to": "llm",
+      "label": "单轮",
+      "variant": "emphasis",
+      "id": "edge-81bacb89f21e7b5c0770"
+    },
+    {
+      "from": "plugin",
+      "to": "eino",
+      "label": "多轮",
+      "variant": "emphasis",
+      "id": "edge-903b19f0ea3bfa43a194"
+    },
+    {
+      "from": "eino",
+      "to": "tools",
+      "label": "按需调用",
+      "variant": "default",
+      "id": "edge-03253d28b55afc129065"
+    },
+    {
+      "from": "tools",
+      "to": "mcp",
+      "label": "可选",
+      "variant": "dashed",
+      "id": "edge-88ee760b60578408a98b"
+    },
+    {
+      "from": "llm",
+      "to": "provider",
+      "label": "调用",
+      "variant": "default",
+      "id": "edge-941bfa0c16140328ad28"
+    },
+    {
+      "from": "eino",
+      "to": "provider",
+      "label": "逐轮调用",
+      "variant": "default",
+      "id": "edge-5204bdd7da53e68f42b9"
+    },
+    {
+      "from": "provider",
+      "to": "model",
+      "label": "请求与响应",
+      "variant": "emphasis",
+      "id": "edge-f4837cdbde788c402fbe"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "执行器与运行时",
+      "wraps": [
+        "plugin",
+        "llm",
+        "eino",
+        "provider"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "grid"
+  }
+}

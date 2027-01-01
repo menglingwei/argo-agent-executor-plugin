@@ -1,0 +1,80 @@
+package llm
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
+)
+
+type Runner struct{ Provider ai.Provider }
+
+var _ runtime.Runner = Runner{}
+
+func (r Runner) Run(ctx context.Context, spec *runtime.Spec) (*runtime.Result, error) {
+	p := r.Provider
+	messages, err := buildMessages(spec)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := spec.Complete(ctx, p, messages, nil)
+	if err != nil {
+		return nil, fmt.Errorf("AI API: %w", err)
+	}
+	if len(resp.Choices) == 0 {
+		return nil, fmt.Errorf("no choices in response")
+	}
+	content := extractContent(resp.Choices[0].Message.Content)
+	return &runtime.Result{
+		Model: resp.Model, Task: spec.Task, Content: content,
+		PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens, TotalTokens: resp.Usage.TotalTokens,
+	}, nil
+}
+
+func buildMessages(spec *runtime.Spec) ([]ai.ChatMessage, error) {
+	task := spec.Task
+	if spec.OutputFormat == "json" {
+		task += "\n\nOutput in valid JSON format only."
+	}
+	var content any = task
+	if spec.Image != "" {
+		imageURL, err := resolveImage(spec.Image)
+		if err != nil {
+			return nil, fmt.Errorf("resolve image: %w", err)
+		}
+		content = []ai.ContentPart{
+			{Type: "image_url", ImageURL: &ai.ImageURL{URL: imageURL}},
+			{Type: "text", Text: task},
+		}
+	}
+	var messages []ai.ChatMessage
+	if spec.SystemPrompt != "" {
+		messages = append(messages, ai.ChatMessage{Role: "system", Content: spec.SystemPrompt})
+	}
+	return append(messages, ai.ChatMessage{Role: "user", Content: content}), nil
+}
+
+func resolveImage(image string) (string, error) {
+	if strings.HasPrefix(image, "http://") || strings.HasPrefix(image, "https://") || strings.HasPrefix(image, "data:") {
+		return image, nil
+	}
+	return "", fmt.Errorf("image must be an HTTP(S) or data URL")
+}
+
+func extractContent(content interface{}) string {
+	switch v := content.(type) {
+	case string:
+		return v
+	case []interface{}:
+		for _, part := range v {
+			if m, ok := part.(map[string]interface{}); ok && m["type"] == "text" {
+				if t, ok := m["text"].(string); ok {
+					return t
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("%v", content)
+}

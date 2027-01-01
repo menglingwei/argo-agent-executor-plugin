@@ -1,6 +1,6 @@
 BINARY := agent-executor-plugin
 DOCKER_REPO := ghcr.io/menglingwei/agent-executor-plugin
-VERSION ?= v0.1.0
+VERSION ?= v0.3.0
 KIND_CLUSTER ?= argo-plugin-test
 NAMESPACE ?= argo
 IMAGE := $(DOCKER_REPO):$(VERSION)
@@ -45,7 +45,10 @@ tidy: ## Tidy and verify go modules
 ##@ Docker
 
 docker-build: ## Build Docker image
-	docker build -t $(IMAGE) .
+	set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		go mod vendor -o "$$tmp/vendor"; \
+		cp -R cmd internal Dockerfile go.mod go.sum "$$tmp"; \
+		docker build -t $(IMAGE) "$$tmp"
 	docker tag $(IMAGE) $(DOCKER_REPO):latest
 
 docker-push: ## Push Docker image to registry
@@ -76,3 +79,38 @@ plugin-deploy: kind-build plugin-install ## Build, load, and deploy plugin to Ki
 	@sleep 2
 	@echo "Checking plugin discovery..."
 	kubectl -n $(NAMESPACE) logs deploy/argo-workflows-workflow-controller | grep "Executor plugin added" || echo "Not found yet — check controller logs"
+
+.PHONY: kind-test kind-limits-test
+kind-test: ## Run the live LLM, streaming and Eino Workflow (requires MODEL, consumes quota)
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/test.sh
+
+kind-limits-test: ## Check expected deadline and turn failures via a live Workflow (requires MODEL)
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/limits.sh
+
+.PHONY: kind-examples-test
+kind-examples-test: ## Verify all examples via live Argo Workflows on Kind (requires MODEL)
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/examples.sh
+
+.PHONY: kind-eino-test
+kind-eino-test: ## Verify the four-stage Eino pipeline on Kind with a live model
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/eino.sh
+
+.PHONY: kind-policy-test
+kind-policy-test: ## Test temporary deployment limits and Workflow overrides on dedicated Kind (requires MODEL)
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/policy.sh
+
+.PHONY: kind-image-test
+kind-image-test: ## Verify image and text requests through a live multimodal MODEL on Kind
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/image.sh
+
+.PHONY: kind-prompt-test
+kind-prompt-test: ## Verify system and user instructions with live LLM and Eino Workflows
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/prompts.sh
+
+.PHONY: kind-regression
+kind-regression: ## Run all live suites on dedicated Kind (requires MODEL and VISION_MODEL)
+	@test -n "$(MODEL)" && test -n "$(VISION_MODEL)" || { echo "Set MODEL and VISION_MODEL"; exit 1; }
+	$(MAKE) kind-examples-test
+	$(MAKE) kind-prompt-test
+	$(MAKE) kind-image-test MODEL="$(VISION_MODEL)"
+	$(MAKE) kind-policy-test

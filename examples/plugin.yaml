@@ -6,12 +6,33 @@ spec:
   sidecar:
     container:
       name: agent-executor
-      image: ghcr.io/menglingwei/agent-executor-plugin:v0.1.0
+      image: ghcr.io/menglingwei/agent-executor-plugin:v0.3.0
       imagePullPolicy: IfNotPresent
       command: [/plugin]
       ports:
       - containerPort: 4357
+      envFrom:
+      - prefix: AGENT_INPUT_
+        configMapRef: {name: agent-input, optional: true}
       env:
+      - name: AI_TASK_TIMEOUT
+        valueFrom:
+          configMapKeyRef: {name: agent-policy, key: AI_TASK_TIMEOUT, optional: true}
+      - name: AI_MAX_TASK_TIMEOUT
+        valueFrom:
+          configMapKeyRef: {name: agent-policy, key: AI_MAX_TASK_TIMEOUT, optional: true}
+      - name: AGENT_DEFAULT_MAX_TURNS
+        valueFrom:
+          configMapKeyRef: {name: agent-policy, key: AGENT_DEFAULT_MAX_TURNS, optional: true}
+      - name: AGENT_MAX_TURNS
+        valueFrom:
+          configMapKeyRef: {name: agent-policy, key: AGENT_MAX_TURNS, optional: true}
+      - name: AGENT_TOOLS
+        valueFrom:
+          configMapKeyRef: {name: agent-tools, key: allowed, optional: true}
+      - name: AGENT_MCP_URL
+        valueFrom:
+          configMapKeyRef: {name: agent-tools, key: mcp-url, optional: true}
       - name: AI_DEFAULT_PROVIDER
         value: dashscope
       - name: AI_DASHSCOPE_API_KEY
@@ -19,6 +40,7 @@ spec:
           secretKeyRef:
             name: ai-dashscope-creds
             key: api-key
+            optional: true
       - name: AI_DASHSCOPE_BASE_URL
         valueFrom:
           secretKeyRef:
@@ -33,4 +55,8 @@ spec:
           memory: "128Mi"
           cpu: "500m"
       securityContext:
-        runAsNonRoot: false
+        runAsNonRoot: true
+        runAsUser: 65532
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}

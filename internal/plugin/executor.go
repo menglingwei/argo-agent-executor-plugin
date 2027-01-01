@@ -2,17 +2,21 @@ package plugin
 
 import (
 	"context"
-	"crypto/md5"
-	"encoding/base64"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime/agent"
+	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime/llm"
 )
 
 type ExecuteTemplateArgs struct {
@@ -30,7 +34,9 @@ type Workflow struct {
 }
 
 type WorkflowMetadata struct {
-	Name string `json:"name"`
+	Namespace string `json:"namespace"`
+	UID       string `json:"uid"`
+	Name      string `json:"name"`
 }
 
 type Template struct {
@@ -53,20 +59,6 @@ type Parameter struct {
 	Value string `json:"value"`
 }
 
-type AgentPluginSpec struct {
-	Runtime      string  `json:"runtime,omitempty"`
-	Provider     string  `json:"provider,omitempty"`
-	Model        string  `json:"model"`
-	Task         string  `json:"task"`
-	Image        string  `json:"image,omitempty"`
-	Temperature  float64 `json:"temperature,omitempty"`
-	TopP         float64 `json:"topP,omitempty"`
-	MaxTokens    int     `json:"maxTokens,omitempty"`
-	Seed         int     `json:"seed,omitempty"`
-	Stream       bool    `json:"stream,omitempty"`
-	OutputFormat string  `json:"outputFormat,omitempty"`
-}
-
 const (
 	PhaseSucceeded = "Succeeded"
 	PhaseFailed    = "Failed"
@@ -75,71 +67,110 @@ const (
 )
 
 type taskState struct {
-	phase   string
-	message string
-	result  string
-	done    chan struct{}
-	started time.Time
+	fingerprint [32]byte
+	phase       string
+	message     string
+	result      string
+	done        chan struct{}
+	started     time.Time
+	finished    time.Time
 }
 
 type Executor struct {
-	defaultProvider ai.Provider
-	tasks           map[string]*taskState
-	mu              sync.Mutex
-	maxTaskAge      time.Duration
-	requeueEvery    time.Duration
+	ctx    context.Context
+	cancel context.CancelFunc
+	agent  agent.Runner
+	tasks  map[string]*taskState
+	mu     sync.Mutex
+	policy executionPolicy
 }
 
-func NewExecutor(defaultProvider ai.Provider) *Executor {
-	return &Executor{
-		defaultProvider: defaultProvider,
-		tasks:           make(map[string]*taskState),
-		maxTaskAge:      envDuration("AI_MAX_TASK_AGE", 24*time.Hour),
-		requeueEvery:    envDuration("AI_REQUEUE_INTERVAL", 5*time.Second),
-	}
-}
-
-func envDuration(key string, defaultVal time.Duration) time.Duration {
-	s := os.Getenv(key)
-	if s == "" {
-		return defaultVal
-	}
-	d, err := time.ParseDuration(s)
+func NewExecutor() (*Executor, error) {
+	policy, err := loadPolicy()
 	if err != nil {
-		return defaultVal
+		return nil, err
 	}
-	return d
+	ctx, cancel := context.WithCancel(context.Background())
+	files := make(map[string]string)
+	for _, pair := range os.Environ() {
+		key, value, _ := strings.Cut(pair, "=")
+		if name, ok := strings.CutPrefix(key, "AGENT_INPUT_"); ok {
+			files[name] = value
+		}
+	}
+	allowed, ok := os.LookupEnv("AGENT_TOOLS")
+	if !ok {
+		allowed = "list_files,read_file"
+	}
+	names := strings.Split(allowed, ",")
+	for i := range names {
+		names[i] = strings.TrimSpace(names[i])
+	}
+	return &Executor{
+		ctx: ctx, cancel: cancel, agent: agent.Runner{Files: files, Allowed: names, MCPURL: os.Getenv("AGENT_MCP_URL")},
+		tasks:  make(map[string]*taskState),
+		policy: policy,
+	}, nil
 }
+
+func (e *Executor) Close() { e.cancel() }
 
 // Execute handles both first-time and re-queue calls from the Argo Agent.
-// Mock/echo providers return immediately. Real providers launch the AI call in a
-// goroutine and return Running + requeue, then deliver the result on the next poll.
 func (e *Executor) Execute(ctx context.Context, args *ExecuteTemplateArgs) (*ExecuteTemplateReply, error) {
 	e.cleanupExpired()
+	logger := args.Logger()
 
 	spec, err := parseSpec(args.Template)
 	if err != nil {
-		return &ExecuteTemplateReply{Node: NodeResult{Phase: PhaseError, Message: fmt.Sprintf("parse plugin spec: %v", err)}}, nil
+		reason, _, _ := strings.Cut(err.Error(), ":")
+		if strings.HasPrefix(reason, "unsupported runtime") {
+			reason = "unsupported runtime"
+		}
+		return reject(logger, reason, "parse plugin spec: "+err.Error())
 	}
 
-	if spec.Provider == "mock" || spec.Provider == "echo" {
-		return echoResult(spec), nil
+	logger = logger.With("runtime", spec.Runtime, "provider", spec.Provider, "model", spec.Model)
+	timeout, err := e.policy.apply(spec)
+	if err != nil {
+		return reject(logger, "invalid_policy_override", err.Error())
 	}
-
+	if spec.Runtime == "agent" {
+		invalid := func(msg string) (*ExecuteTemplateReply, error) {
+			return reject(logger, msg, msg)
+		}
+		if err := spec.ValidateAgent(); err != nil {
+			return invalid(err.Error())
+		}
+		logger = logger.With("task_id", spec.TaskID, "attempt", spec.Attempt)
+		if args.Workflow == nil || args.Workflow.Metadata == nil || args.Workflow.Metadata.UID == "" {
+			return invalid("missing workflow UID")
+		}
+		if _, err := e.agent.Selection(spec.Tools); err != nil {
+			return reject(logger, "tool_denied", err.Error())
+		}
+		key := fmt.Sprintf("agent:%s:%s:%s", args.Workflow.Metadata.UID, spec.TaskID, spec.Attempt)
+		return e.executeAsync(logger, key, spec, timeout)
+	}
 	key := taskKey(args)
-	return e.executeAsync(key, spec)
+	return e.executeAsync(logger, key, spec, timeout)
 }
 
-func (e *Executor) executeAsync(key string, spec *AgentPluginSpec) (*ExecuteTemplateReply, error) {
+func (e *Executor) executeAsync(logger *slog.Logger, key string, spec *runtime.Spec, timeout time.Duration) (*ExecuteTemplateReply, error) {
+	data, _ := json.Marshal(spec)
+	fingerprint := sha256.Sum256(data)
 	e.mu.Lock()
-
 	ts, exists := e.tasks[key]
 	if exists {
 		e.mu.Unlock()
+		if ts.fingerprint != fingerprint {
+			return reject(logger, "attempt_conflict", "taskId and attempt already used with different inputs")
+		}
 		select {
 		case <-ts.done:
 			e.mu.Lock()
-			delete(e.tasks, key)
+			if spec.Runtime != "agent" && e.tasks[key] == ts {
+				delete(e.tasks, key)
+			}
 			e.mu.Unlock()
 			return &ExecuteTemplateReply{Node: NodeResult{
 				Phase:   ts.phase,
@@ -150,46 +181,89 @@ func (e *Executor) executeAsync(key string, spec *AgentPluginSpec) (*ExecuteTemp
 			elapsed := time.Since(ts.started).Round(time.Second)
 			return &ExecuteTemplateReply{
 				Node:    NodeResult{Phase: PhaseRunning, Message: fmt.Sprintf("AI call in progress (elapsed %v)...", elapsed)},
-				Requeue: e.requeueEvery.String(),
+				Requeue: e.policy.requeueEvery.String(),
 			}, nil
 		}
 	}
 
-	ts = &taskState{
+	provider, err := resolveProvider(spec.Provider)
+	if err != nil {
+		e.mu.Unlock()
+		return reject(logger, err.Error(), err.Error())
+	}
+	ts = &taskState{fingerprint: fingerprint,
 		done:    make(chan struct{}),
 		started: time.Now(),
 	}
 	e.tasks[key] = ts
 	e.mu.Unlock()
 
-	provider := e.resolveProvider(spec.Provider)
+	var runner runtime.Runner = llm.Runner{Provider: provider}
+	if spec.Runtime == "agent" {
+		r := e.agent
+		r.Provider = provider
+		runner = r
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, timeout)
 	go func() {
-		defer close(ts.done)
-
-		result, err := callLLM(context.Background(), provider, spec)
+		defer func() { ts.finished = time.Now(); close(ts.done) }()
+		defer cancel()
+		result, err := runner.Run(ctx, spec)
+		if cause := ctx.Err(); cause != nil {
+			err = cause
+		}
 		if err != nil {
 			ts.phase = PhaseFailed
-			ts.message = err.Error()
+			reason := failureReason(err)
+			switch {
+			case err == context.DeadlineExceeded:
+				ts.message = fmt.Sprintf("AI task timed out after %s", timeout)
+			case err == context.Canceled:
+				ts.message = "task canceled"
+			case reason == "max_turns":
+				ts.message = fmt.Sprintf("Agent reached maxTurns (%d) before completing the task", spec.MaxTurns)
+			default:
+				ts.message = "task failed: " + reason
+			}
+			log := logger.With("phase", ts.phase, "elapsed", time.Since(ts.started).Round(time.Millisecond), "timeout", timeout, "stream", spec.Stream)
+			var api *ai.HTTPError
+			if errors.As(err, &api) {
+				log = log.With("http_status", api.Status)
+				ts.message += fmt.Sprintf(" (HTTP %d)", api.Status)
+			}
+			log.Error("task failed", "reason", reason)
 			return
 		}
 		ts.phase = PhaseSucceeded
 		ts.message = fmt.Sprintf("model=%s tokens=%d", result.Model, result.TotalTokens)
+		if spec.Runtime == "agent" {
+			ts.message = fmt.Sprintf("model=%s turns=%d tokens=%d", result.Model, result.Turns, result.TotalTokens)
+		}
+		ts.message += fmt.Sprintf(" timeout=%s", timeout)
+		if spec.Runtime == "agent" {
+			ts.message += fmt.Sprintf(" maxTurns=%d", spec.MaxTurns)
+		}
 		ts.result = result.Content
 	}()
 
 	return &ExecuteTemplateReply{
 		Node:    NodeResult{Phase: PhaseRunning, Message: "AI call started — awaiting completion..."},
-		Requeue: e.requeueEvery.String(),
+		Requeue: e.policy.requeueEvery.String(),
 	}, nil
 }
 
 func (e *Executor) cleanupExpired() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	cutoff := time.Now().Add(-e.maxTaskAge)
+	cutoff := time.Now().Add(-e.policy.maxTaskAge)
 	for key, ts := range e.tasks {
-		if ts.started.Before(cutoff) {
-			delete(e.tasks, key)
+		select {
+		case <-ts.done:
+			if ts.finished.Before(cutoff) {
+				delete(e.tasks, key)
+			}
+		default:
+			// Active tasks are governed by the execution deadline.
 		}
 	}
 }
@@ -197,174 +271,49 @@ func (e *Executor) cleanupExpired() {
 func taskKey(args *ExecuteTemplateArgs) string {
 	wfName := ""
 	if args.Workflow != nil && args.Workflow.Metadata != nil {
-		wfName = args.Workflow.Metadata.Name
+		wfName = args.Workflow.Metadata.Namespace + "/" + args.Workflow.Metadata.Name + "/" + args.Workflow.Metadata.UID
 	}
-	raw, _ := json.Marshal(args.Template.config())
-	return fmt.Sprintf("%s-%x", wfName, md5.Sum(raw))
+	raw, _ := json.Marshal(args.Template.Plugin[agentKey])
+	return fmt.Sprintf("%s-%x", wfName, sha256.Sum256(raw))
 }
 
-func echoResult(spec *AgentPluginSpec) *ExecuteTemplateReply {
-	return &ExecuteTemplateReply{Node: NodeResult{
-		Phase: PhaseSucceeded, Message: "echo mode",
-		Outputs: &Outputs{Parameters: []Parameter{{Name: "result", Value: fmt.Sprintf("echo: provider=%s model=%s task=%q", spec.Provider, spec.Model, spec.Task)}}},
-	}}
-}
+const agentKey = "agent"
 
-type aiResult struct {
-	Model, Task, Content                        string
-	PromptTokens, CompletionTokens, TotalTokens int
-}
-
-func callLLM(ctx context.Context, p ai.Provider, spec *AgentPluginSpec) (*aiResult, error) {
-	messages, err := buildMessages(spec)
-	if err != nil {
-		return nil, err
-	}
-	req := &ai.ChatCompletionRequest{Model: spec.Model, Messages: messages}
-	if spec.Temperature > 0 {
-		req.Temperature = &spec.Temperature
-	}
-	if spec.TopP > 0 {
-		req.TopP = &spec.TopP
-	}
-	if spec.MaxTokens > 0 {
-		req.MaxTokens = &spec.MaxTokens
-	}
-	if spec.Seed > 0 {
-		req.Seed = &spec.Seed
-	}
-	if spec.OutputFormat == "json" {
-		req.ResponseFormat = &ai.ResponseFormat{Type: "json_object"}
-	}
-
-	var resp *ai.ChatCompletionResponse
-	if spec.Stream {
-		resp, err = p.ChatCompletionStream(ctx, req)
-	} else {
-		resp, err = p.ChatCompletion(ctx, req)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("AI API: %w", err)
-	}
-	if len(resp.Choices) == 0 {
-		return nil, fmt.Errorf("no choices in response")
-	}
-	content := extractContent(resp.Choices[0].Message.Content)
-	return &aiResult{
-		Model: resp.Model, Task: spec.Task, Content: content,
-		PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens, TotalTokens: resp.Usage.TotalTokens,
-	}, nil
-}
-
-func (e *Executor) resolveProvider(name string) ai.Provider {
-	if name == "" {
-		name = os.Getenv("AI_DEFAULT_PROVIDER")
-	}
-	if name == "" {
-		return e.defaultProvider
-	}
-	upper := strings.ToUpper(name)
-	key := os.Getenv("AI_" + upper + "_API_KEY")
-	if key == "" {
-		key = os.Getenv("AI_" + name + "_API_KEY")
-	}
-	if key == "" {
-		return e.defaultProvider
-	}
-	baseURL := os.Getenv("AI_" + upper + "_BASE_URL")
-	if baseURL == "" {
-		baseURL = os.Getenv("AI_" + name + "_BASE_URL")
-	}
-	if baseURL == "" {
-		baseURL = ai.DefaultBaseURL(name)
-	}
-	return ai.NewProvider(ai.ProviderConfig{Name: name, BaseURL: baseURL, APIKey: key})
-}
-
-func buildMessages(spec *AgentPluginSpec) ([]ai.ChatMessage, error) {
-	if ai.IsVisionModel(spec.Model) && spec.Image != "" {
-		imageURL, err := resolveImage(spec.Image)
-		if err != nil {
-			return nil, fmt.Errorf("resolve image: %w", err)
-		}
-		return []ai.ChatMessage{{Role: "user", Content: []ai.ContentPart{
-			{Type: "image_url", ImageURL: &ai.ImageURL{URL: imageURL}},
-			{Type: "text", Text: spec.Task},
-		}}}, nil
-	}
-	task := spec.Task
-	if spec.OutputFormat == "json" {
-		task += "\n\nOutput in valid JSON format only."
-	}
-	return []ai.ChatMessage{{Role: "user", Content: task}}, nil
-}
-
-func resolveImage(image string) (string, error) {
-	if strings.HasPrefix(image, "http://") || strings.HasPrefix(image, "https://") || strings.HasPrefix(image, "data:") {
-		return image, nil
-	}
-	data, err := os.ReadFile(image)
-	if err != nil {
-		return "", fmt.Errorf("read image file %s: %w", image, err)
-	}
-	ext := strings.ToLower(filepath.Ext(image))
-	return fmt.Sprintf("data:%s;base64,%s", "image/"+strings.TrimPrefix(ext, "."), base64.StdEncoding.EncodeToString(data)), nil
-}
-
-func extractContent(content interface{}) string {
-	switch v := content.(type) {
-	case string:
-		return v
-	case []interface{}:
-		for _, part := range v {
-			if m, ok := part.(map[string]interface{}); ok && m["type"] == "text" {
-				if t, ok := m["text"].(string); ok {
-					return t
-				}
-			}
-		}
-	}
-	return fmt.Sprintf("%v", content)
-}
-
-// Matches reports whether the template targets this executor, including the legacy alias.
+// Matches reports whether the template targets this executor.
 func (t *Template) Matches() bool {
 	if t == nil {
 		return false
 	}
-	_, agent := t.Plugin["agent"]
-	_, legacy := t.Plugin["ai"]
-	return agent || legacy
+	_, ok := t.Plugin[agentKey]
+	return ok
 }
 
-func (t *Template) config() json.RawMessage {
-	if raw, ok := t.Plugin["agent"]; ok {
-		return raw
-	}
-	return t.Plugin["ai"]
-}
-
-func parseSpec(t *Template) (*AgentPluginSpec, error) {
-	if t == nil || t.Plugin == nil {
-		return nil, fmt.Errorf("template has no plugin config")
-	}
+func parseSpec(t *Template) (*runtime.Spec, error) {
 	if !t.Matches() {
-		return nil, fmt.Errorf("missing plugin.agent or plugin.ai")
+		return nil, fmt.Errorf("missing plugin.agent")
 	}
-	_, agent := t.Plugin["agent"]
-	_, legacy := t.Plugin["ai"]
-	if agent && legacy {
-		return nil, fmt.Errorf("specify only one of plugin.agent and plugin.ai")
-	}
-	raw := t.config()
+	raw := t.Plugin[agentKey]
 	// Argo substitutes WorkflowTemplate parameters as strings, including numbers.
-	var spec AgentPluginSpec
+	var spec runtime.Spec
 	wire := struct {
-		*AgentPluginSpec
-		Temperature json.Number `json:"temperature"`
-	}{AgentPluginSpec: &spec}
+		*runtime.Spec
+		MaxTurns    json.RawMessage `json:"maxTurns"`
+		Temperature json.Number     `json:"temperature"`
+	}{Spec: &spec}
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		return nil, fmt.Errorf("unmarshal agent spec: %w", err)
+	}
+	// An empty Workflow parameter means inherit. Explicit zero is invalid.
+	if len(wire.MaxTurns) > 0 && string(wire.MaxTurns) != `""` {
+		var number json.Number
+		if err := json.Unmarshal(wire.MaxTurns, &number); err != nil {
+			return nil, fmt.Errorf("maxTurns must be a positive integer")
+		}
+		n, err := strconv.Atoi(number.String())
+		if err != nil || n <= 0 {
+			return nil, fmt.Errorf("maxTurns must be a positive integer")
+		}
+		spec.MaxTurns = n
 	}
 	if wire.Temperature != "" {
 		value, err := wire.Temperature.Float64()
@@ -376,16 +325,20 @@ func parseSpec(t *Template) (*AgentPluginSpec, error) {
 	if spec.Runtime == "" {
 		spec.Runtime = "llm"
 	}
-	if spec.Runtime != "llm" {
+	if spec.Runtime != "llm" && spec.Runtime != "agent" {
 		return nil, fmt.Errorf("unsupported runtime %q", spec.Runtime)
 	}
-	if spec.Provider != "mock" {
-		if spec.Model == "" {
-			return nil, fmt.Errorf("model is required")
-		}
-		if spec.Task == "" {
-			return nil, fmt.Errorf("task is required")
-		}
+	if err := spec.ValidateProvider(); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(spec.Model) == "" {
+		return nil, fmt.Errorf("model is required")
+	}
+	if strings.TrimSpace(spec.SystemPrompt) == "" {
+		spec.SystemPrompt = ""
+	}
+	if strings.TrimSpace(spec.Task) == "" {
+		return nil, fmt.Errorf("task is required")
 	}
 	return &spec, nil
 }

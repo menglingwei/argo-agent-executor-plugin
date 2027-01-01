@@ -1,14 +1,12 @@
-FROM golang:1.24-alpine AS builder
-RUN apk --no-cache add ca-certificates
-ENV GOTOOLCHAIN=local
+FROM golang:1.26-alpine AS builder
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /app
-COPY go.mod ./
-COPY cmd ./cmd
-COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /plugin ./cmd/agent-executor-plugin
+COPY . .
+RUN --mount=type=cache,target=/root/.cache/go-build go build -ldflags="-s -w" -o /plugin ./cmd/agent-executor-plugin
 
 FROM scratch
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /plugin /plugin
+USER 65532:65532
 EXPOSE 4357
 ENTRYPOINT ["/plugin"]

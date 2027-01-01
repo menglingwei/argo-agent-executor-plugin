@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +36,7 @@ func TestTemplateExecute_Success(t *testing.T) {
 	srv := newTestServer(executor)
 	defer srv.Close()
 
-	body := `{"workflow":{"metadata":{"name":"test"}},"template":{"plugin":{"ai":{"model":"qwen-max","task":"test"}}}}`
+	body := `{"workflow":{"metadata":{"name":"test"}},"template":{"plugin":{"agent":{"model":"qwen-max","task":"test"}}}}`
 	resp, err := http.Post(srv.URL+"/api/v1/template.execute", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -170,14 +171,22 @@ func newTestServer(executor Executor) *httptest.Server {
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	return httptest.NewServer(mux)
 }
+
 func TestAgentRouting(t *testing.T) {
-	srv := newTestServer(plugin.NewExecutor(nil))
+	t.Setenv("AI_ROUTING_BASE_URL", "")
+	t.Setenv("AI_ROUTING_API_KEY", "")
+	executor, err := plugin.NewExecutor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer executor.Close()
+	srv := newTestServer(executor)
 	defer srv.Close()
-	for _, tc := range []struct{ name, cfg, phase string }{
-		{"agent", `{"agent":{"runtime":"llm","provider":"mock"}}`, plugin.PhaseSucceeded},
-		{"legacy", `{"ai":{"provider":"mock"}}`, plugin.PhaseSucceeded},
-		{"ambiguous", `{"agent":{},"ai":{"provider":"mock"}}`, plugin.PhaseError},
-		{"unsupported", `{"agent":{"runtime":"eino","provider":"mock"}}`, plugin.PhaseError},
+	for _, tc := range []struct{ name, cfg, phase, reason string }{
+		{"agent", `{"agent":{"runtime":"llm","provider":"routing","model":"test","task":"test"}}`, plugin.PhaseError, "provider routing:"},
+		{"ignore ai", `{"ai":{"provider":"routing"}}`, "", ""},
+		{"use only agent", `{"agent":{"provider":"routing","model":"test","task":"test"},"ai":{}}`, plugin.PhaseError, "provider routing:"},
+		{"unsupported", `{"agent":{"runtime":"eino","provider":"routing"}}`, plugin.PhaseError, "unsupported runtime"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := `{"template":{"plugin":` + tc.cfg + `}}`
@@ -190,9 +199,26 @@ func TestAgentRouting(t *testing.T) {
 			if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
 				t.Fatal(err)
 			}
-			if reply.Node.Phase != tc.phase {
+			if reply.Node.Phase != tc.phase || !strings.Contains(reply.Node.Message, tc.reason) {
 				t.Fatalf("want %s, got %+v", tc.phase, reply.Node)
 			}
 		})
+	}
+}
+
+func TestRejectedRequestsDoNotLogInput(t *testing.T) {
+	var logs strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	s := &Server{token: "Bearer private-token"}
+	for _, token := range []string{"Bearer private-wrong", "Bearer private-token"} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/template.execute", strings.NewReader(`{"private-body":`))
+		r.Header.Set("Authorization", token)
+		s.handleTemplateExecute(httptest.NewRecorder(), r)
+	}
+	text := logs.String()
+	if !strings.Contains(text, "reason=forbidden") || !strings.Contains(text, "reason=invalid_json") || strings.Contains(text, "private-") {
+		t.Fatal("missing or unsafe request diagnostics")
 	}
 }

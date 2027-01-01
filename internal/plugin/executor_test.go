@@ -3,26 +3,20 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
 )
-
-func testProvider(baseURL string) ai.Provider {
-	return ai.NewProvider(ai.ProviderConfig{
-		Name:    "test",
-		BaseURL: baseURL,
-		APIKey:  "test-key",
-	})
-}
 
 func TestParseSpec_Valid(t *testing.T) {
 	tmpl := &Template{
 		Plugin: map[string]json.RawMessage{
-			"agent": json.RawMessage(`{"model":"qwen-max","task":"hello"}`),
+			"agent": json.RawMessage(`{"provider":"test","model":"qwen-max","task":"hello"}`),
 		},
 	}
 	spec, err := parseSpec(tmpl)
@@ -59,7 +53,7 @@ func TestParseSpec_MissingAgentKey(t *testing.T) {
 func TestParseSpec_MissingModel(t *testing.T) {
 	tmpl := &Template{
 		Plugin: map[string]json.RawMessage{
-			"agent": json.RawMessage(`{"task":"hello"}`),
+			"agent": json.RawMessage(`{"provider":"test","task":"hello"}`),
 		},
 	}
 	_, err := parseSpec(tmpl)
@@ -71,7 +65,7 @@ func TestParseSpec_MissingModel(t *testing.T) {
 func TestParseSpec_MissingTask(t *testing.T) {
 	tmpl := &Template{
 		Plugin: map[string]json.RawMessage{
-			"agent": json.RawMessage(`{"model":"qwen-max"}`),
+			"agent": json.RawMessage(`{"provider":"test","model":"qwen-max"}`),
 		},
 	}
 	_, err := parseSpec(tmpl)
@@ -80,29 +74,8 @@ func TestParseSpec_MissingTask(t *testing.T) {
 	}
 }
 
-func TestExecute_MockProvider(t *testing.T) {
-	exec := NewExecutor(ai.NewMockProvider("echo"))
-	args := &ExecuteTemplateArgs{
-		Template: &Template{
-			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"provider":"mock","model":"test","task":"hello"}`),
-			},
-		},
-	}
-	reply, err := exec.Execute(context.Background(), args)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if reply.Node.Phase != PhaseSucceeded {
-		t.Errorf("expected Succeeded, got %s", reply.Node.Phase)
-	}
-	if reply.Requeue != "" {
-		t.Error("mock should not return requeue")
-	}
-}
-
 func TestExecute_MissingPlugin(t *testing.T) {
-	exec := NewExecutor(nil)
+	exec := newTestExecutor(t)
 	args := &ExecuteTemplateArgs{Template: &Template{}}
 	reply, err := exec.Execute(context.Background(), args)
 	if err != nil {
@@ -134,13 +107,13 @@ func TestExecute_RealProviderStartsAsync(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	exec := NewExecutor(testProvider(srv.URL))
+	exec := testExecutor(t, srv.URL)
 	args := &ExecuteTemplateArgs{
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf-async"}},
 		Template: &Template{
 			Name: "agent-task",
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"qwen-max","task":"hello"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"qwen-max","task":"hello"}`),
 			},
 		},
 	}
@@ -192,16 +165,17 @@ func TestExecute_RealProviderFailed(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte("private response"))
 	}))
 	defer srv.Close()
 
-	exec := NewExecutor(testProvider(srv.URL))
+	exec := testExecutor(t, srv.URL)
 	args := &ExecuteTemplateArgs{
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf-fail"}},
 		Template: &Template{
 			Name: "agent-task",
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"qwen-max","task":"hello"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"qwen-max","task":"hello"}`),
 			},
 		},
 	}
@@ -221,6 +195,9 @@ func TestExecute_RealProviderFailed(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if reply.Node.Phase == PhaseFailed {
+			if reply.Node.Message != "task failed: provider_http (HTTP 400)" {
+				t.Fatal("unexpected provider failure message")
+			}
 			return
 		}
 		if reply.Node.Phase != PhaseRunning {
@@ -230,44 +207,14 @@ func TestExecute_RealProviderFailed(t *testing.T) {
 	t.Errorf("expected Failed after polling, got %s (msg=%s)", reply.Node.Phase, reply.Node.Message)
 }
 
-func TestResolveImage_URL(t *testing.T) {
-	url, err := resolveImage("https://example.com/img.png")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if url != "https://example.com/img.png" {
-		t.Errorf("expected same URL, got %s", url)
-	}
-}
-
-func TestExtractContent_String(t *testing.T) {
-	if got := extractContent("hello"); got != "hello" {
-		t.Errorf("expected 'hello', got %q", got)
-	}
-}
-
-func TestExtractContent_Multimodal(t *testing.T) {
-	content := []interface{}{
-		map[string]interface{}{"type": "image_url"},
-		map[string]interface{}{"type": "text", "text": "world"},
-	}
-	if got := extractContent(content); got != "world" {
-		t.Errorf("expected 'world', got %q", got)
-	}
-}
-
-func TestParseSpec_MockProviderSkipsValidation(t *testing.T) {
-	tmpl := &Template{
-		Plugin: map[string]json.RawMessage{
-			"agent": json.RawMessage(`{"provider":"mock"}`),
-		},
-	}
-	spec, err := parseSpec(tmpl)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if spec.Provider != "mock" {
-		t.Errorf("expected provider mock, got %s", spec.Provider)
+func TestParseSpec_RequiresModelForEveryProvider(t *testing.T) {
+	for _, provider := range []string{"mock", "echo", "dashscope"} {
+		for _, field := range []string{"", `,"model":"  "`, `,"model":null`} {
+			raw := json.RawMessage(fmt.Sprintf(`{"provider":%q,"task":"test"%s}`, provider, field))
+			if _, err := parseSpec(&Template{Plugin: map[string]json.RawMessage{"agent": raw}}); err == nil || err.Error() != "model is required" {
+				t.Fatalf("unexpected validation for %s: %v", raw, err)
+			}
+		}
 	}
 }
 
@@ -276,7 +223,7 @@ func TestTaskKey_DifferentTasks(t *testing.T) {
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf"}},
 		Template: &Template{
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"a","task":"review code"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"a","task":"review code"}`),
 			},
 		},
 	}
@@ -284,7 +231,7 @@ func TestTaskKey_DifferentTasks(t *testing.T) {
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf"}},
 		Template: &Template{
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"a","task":"fix code"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"a","task":"fix code"}`),
 			},
 		},
 	}
@@ -298,7 +245,7 @@ func TestTaskKey_SameTask(t *testing.T) {
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf"}},
 		Template: &Template{
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"a","task":"hello"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"a","task":"hello"}`),
 			},
 		},
 	}
@@ -306,7 +253,7 @@ func TestTaskKey_SameTask(t *testing.T) {
 		Workflow: &Workflow{Metadata: &WorkflowMetadata{Name: "wf"}},
 		Template: &Template{
 			Plugin: map[string]json.RawMessage{
-				"agent": json.RawMessage(`{"model":"a","task":"hello"}`),
+				"agent": json.RawMessage(`{"provider":"test","model":"a","task":"hello"}`),
 			},
 		},
 	}
@@ -317,7 +264,7 @@ func TestTaskKey_SameTask(t *testing.T) {
 
 func TestAgentTemperature(t *testing.T) {
 	for _, value := range []string{`0.1`, `"0.1"`} {
-		spec, err := parseSpec(&Template{Plugin: map[string]json.RawMessage{"agent": json.RawMessage(`{"provider":"mock","temperature":` + value + `}`)}})
+		spec, err := parseSpec(&Template{Plugin: map[string]json.RawMessage{"agent": json.RawMessage(`{"provider":"test","model":"test","task":"test","temperature":` + value + `}`)}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -325,4 +272,150 @@ func TestAgentTemperature(t *testing.T) {
 			t.Fatalf("unexpected defaults or temperature: %+v", spec)
 		}
 	}
+}
+
+func TestTaskTimeout(t *testing.T) {
+	t.Setenv("AI_DEFAULT_PROVIDER", "")
+	t.Setenv("AI_TASK_TIMEOUT", "3m")
+	exec := newTestExecutor(t)
+	if exec.policy.taskTimeout != 3*time.Minute {
+		t.Fatal("default task timeout ignored")
+	}
+	for _, v := range []string{"0s", "-1m", "bad"} {
+		args := &ExecuteTemplateArgs{Template: &Template{Plugin: map[string]json.RawMessage{"agent": json.RawMessage(`{"provider":"test","model":"test","task":"test","timeout":"` + v + `"}`)}}}
+		reply, err := exec.Execute(context.Background(), args)
+		if err != nil || reply.Node.Phase != PhaseError {
+			t.Fatalf("accepted invalid timeout %q", v)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	exec = testExecutor(t, srv.URL)
+	args := &ExecuteTemplateArgs{Template: &Template{Plugin: map[string]json.RawMessage{"agent": json.RawMessage(`{"provider":"test","model":"probe","task":"timeout","timeout":"100ms"}`)}}}
+	first, err := exec.Execute(context.Background(), args)
+	if err != nil || first.Node.Phase != PhaseRunning {
+		t.Fatalf("start: %v %v", first, err)
+	}
+	select {
+	case <-exec.tasks[taskKey(args)].done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("task deadline did not interrupt retries")
+	}
+	reply, err := exec.Execute(context.Background(), args)
+	if err != nil || reply.Node.Phase != PhaseFailed || reply.Node.Message != "AI task timed out after 100ms" || reply.Requeue != "" {
+		t.Fatalf("unexpected timeout: %+v %v", reply, err)
+	}
+}
+
+func TestCleanupUsesCompletionTime(t *testing.T) {
+	e := newTestExecutor(t)
+	old := time.Now().Add(-2 * e.policy.maxTaskAge)
+	done := make(chan struct{})
+	close(done)
+	e.tasks["running"] = &taskState{started: old, done: make(chan struct{})}
+	e.tasks["recent"] = &taskState{started: old, finished: time.Now(), done: done}
+	e.tasks["stale"] = &taskState{started: old, finished: old, done: done}
+	e.cleanupExpired()
+	if len(e.tasks) != 2 || e.tasks["running"] == nil || e.tasks["recent"] == nil {
+		t.Fatalf("unexpected retained tasks: %v", e.tasks)
+	}
+}
+
+func testExecutor(t *testing.T, endpoint string) *Executor {
+	t.Helper()
+	t.Setenv("AI_DEFAULT_PROVIDER", "test")
+	t.Setenv("AI_TEST_BASE_URL", endpoint)
+	t.Setenv("AI_TEST_API_KEY", "test-key")
+	return newTestExecutor(t)
+}
+
+func TestMissingProviderFailsBeforeDispatch(t *testing.T) {
+	e := testExecutor(t, "http://model/v1")
+	for _, runtime := range []string{"llm", "agent"} {
+		for _, field := range []string{"", `"provider":"",`, `"provider":" ",`, `"provider":null,`} {
+			raw := json.RawMessage(`{` + field + `"runtime":"` + runtime + `","taskId":"review","model":"m","task":"test","tools":["list_files"]}`)
+			args := &ExecuteTemplateArgs{Template: &Template{Plugin: map[string]json.RawMessage{"agent": raw}}}
+			reply, err := e.Execute(context.Background(), args)
+			if err != nil || reply.Node.Phase != PhaseError || !strings.Contains(reply.Node.Message, "plugin.agent.provider") || reply.Requeue != "" || len(e.tasks) != 0 {
+				t.Fatalf("invalid provider dispatched for %s: %+v %v", raw, reply, err)
+			}
+		}
+	}
+}
+
+func TestAgentAttempt(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancel=%v", stop), func(t *testing.T) {
+			var calls atomic.Int32
+			started := make(chan struct{})
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				io.Copy(io.Discard, r.Body)
+				if calls.Add(1) == 1 {
+					close(started)
+				}
+				select {
+				case <-release:
+					fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+				case <-r.Context().Done():
+				}
+			}))
+			defer srv.Close()
+			t.Setenv("AI_TEST_BASE_URL", srv.URL)
+			t.Setenv("AI_TEST_API_KEY", "fake")
+			t.Setenv("AGENT_TOOLS", "read_file")
+			e := newTestExecutor(t)
+			defer e.Close()
+			args := &ExecuteTemplateArgs{Workflow: &Workflow{Metadata: &WorkflowMetadata{UID: "uid"}}, Template: &Template{Plugin: map[string]json.RawMessage{}}}
+			run := func(task string) string {
+				args.Template.Plugin["agent"] = json.RawMessage(fmt.Sprintf(`{"runtime":"agent","taskId":"review","provider":"test","model":"fixture","tools":["read_file"],"task":%q}`, task))
+				reply, err := e.Execute(t.Context(), args)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return reply.Node.Phase
+			}
+			if run("check") != PhaseRunning {
+				t.Fatal("not started")
+			}
+			select {
+			case <-started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no model request")
+			}
+			if run("check") != PhaseRunning || run("other") != PhaseError {
+				t.Fatal("attempt conflict")
+			}
+			want := PhaseSucceeded
+			if stop {
+				e.Close()
+				want = PhaseFailed
+			} else {
+				close(release)
+			}
+			select {
+			case <-e.tasks["agent:uid:review:0"].done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("task did not stop")
+			}
+			// Both the first terminal poll and a replay must reuse the original call.
+			for poll := range 2 {
+				if got := run("check"); got != want || calls.Load() != 1 {
+					t.Fatalf("poll %d: phase=%s, want %s with one model call, got %d", poll, got, want, calls.Load())
+				}
+			}
+		})
+	}
+}
+
+func newTestExecutor(t *testing.T) *Executor {
+	t.Helper()
+	e, err := NewExecutor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	return e
 }

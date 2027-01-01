@@ -1,0 +1,164 @@
+{
+  "meta": {
+    "locale": "en",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "title": "Two runtimes in one executor"
+  },
+  "components": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "Step polling",
+      "icon": "sync",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "plugin",
+      "type": "backend",
+      "label": "Executor",
+      "sublabel": "In-memory tasks",
+      "icon": "gateway",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "llm",
+      "type": "backend",
+      "label": "LLM",
+      "sublabel": "One turn",
+      "icon": "bot",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "Read-only tools",
+      "sublabel": "Input snapshot",
+      "icon": "tool",
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "eino",
+      "type": "backend",
+      "label": "Eino ReAct",
+      "sublabel": "Turn limit",
+      "icon": "bot",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "provider",
+      "type": "backend",
+      "label": "Provider",
+      "sublabel": "Shared transport",
+      "icon": "server",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "mcp",
+      "type": "external",
+      "label": "MCP Server",
+      "sublabel": "Allowlisted tools",
+      "icon": "cloud",
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Model API",
+      "sublabel": "OpenAI compatible",
+      "icon": "cloud",
+      "row": 2,
+      "col": 2
+    }
+  ],
+  "connections": [
+    {
+      "from": "argo",
+      "to": "plugin",
+      "label": "Start or poll",
+      "variant": "emphasis",
+      "id": "edge-9449b7f35b7e58af4d2d"
+    },
+    {
+      "from": "plugin",
+      "to": "argo",
+      "label": "Phase and result",
+      "variant": "default",
+      "id": "edge-3a08f6d6e909d2b5e5ea"
+    },
+    {
+      "from": "plugin",
+      "to": "llm",
+      "label": "LLM",
+      "variant": "emphasis",
+      "id": "edge-a70aad9eb1dc475a8ec6"
+    },
+    {
+      "from": "plugin",
+      "to": "eino",
+      "label": "Agent",
+      "variant": "emphasis",
+      "id": "edge-58acdae28104f18a0dd9"
+    },
+    {
+      "from": "eino",
+      "to": "tools",
+      "label": "Use tools",
+      "variant": "default",
+      "id": "edge-d42ac5765c4a9a8ede7d"
+    },
+    {
+      "from": "tools",
+      "to": "mcp",
+      "label": "Optional",
+      "variant": "dashed",
+      "id": "edge-380b174054d323dfec33"
+    },
+    {
+      "from": "llm",
+      "to": "provider",
+      "label": "Chat",
+      "variant": "default",
+      "id": "edge-d1fe100b3fd7243da873"
+    },
+    {
+      "from": "eino",
+      "to": "provider",
+      "label": "Each turn",
+      "variant": "default",
+      "id": "edge-4f4cc53229d58117ee58"
+    },
+    {
+      "from": "provider",
+      "to": "model",
+      "label": "Chat API",
+      "variant": "emphasis",
+      "id": "edge-70b882f0c00572c4a082"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Executor and runtimes",
+      "wraps": [
+        "plugin",
+        "llm",
+        "eino",
+        "provider"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "grid"
+  }
+}

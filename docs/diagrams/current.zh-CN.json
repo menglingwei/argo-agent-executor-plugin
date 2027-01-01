@@ -1,0 +1,162 @@
+{
+  "meta": {
+    "locale": "zh-CN",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "title": "LLM 运行时 · 单次模型调用"
+  },
+  "components": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "调用与轮询",
+      "icon": "sync",
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "http",
+      "type": "backend",
+      "label": "HTTP 入口",
+      "sublabel": "校验模板",
+      "icon": "gateway",
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "executor",
+      "type": "backend",
+      "label": "执行器",
+      "sublabel": "管理步骤时限",
+      "icon": "server",
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "tasks",
+      "type": "backend",
+      "label": "任务表",
+      "sublabel": "进程内存",
+      "icon": "cache",
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "secret",
+      "type": "security",
+      "label": "K8s Secret",
+      "sublabel": "密钥与端点",
+      "icon": "key",
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "client",
+      "type": "backend",
+      "label": "插件内客户端",
+      "sublabel": "流式或普通请求",
+      "icon": "backend",
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "model",
+      "type": "cloud",
+      "label": "模型服务",
+      "sublabel": "兼容 OpenAI",
+      "icon": "bot",
+      "row": 1,
+      "col": 3
+    }
+  ],
+  "connections": [
+    {
+      "from": "argo",
+      "to": "http",
+      "label": "调用或轮询",
+      "variant": "emphasis",
+      "id": "edge-05504f5425b7d83d33c4"
+    },
+    {
+      "from": "http",
+      "to": "argo",
+      "label": "状态或错误",
+      "variant": "default",
+      "id": "edge-f637ceb79d064cd87c28"
+    },
+    {
+      "from": "http",
+      "to": "executor",
+      "label": "匹配 agent",
+      "variant": "emphasis",
+      "id": "edge-17817c5a117809fe8f6d"
+    },
+    {
+      "from": "executor",
+      "to": "http",
+      "label": "成功或失败",
+      "variant": "default",
+      "id": "edge-233253d26c3b19b7e5a5"
+    },
+    {
+      "from": "executor",
+      "to": "tasks",
+      "label": "读写状态",
+      "variant": "default",
+      "id": "edge-3ac0c1c4667b15baed3e"
+    },
+    {
+      "from": "executor",
+      "to": "client",
+      "label": "后台调用",
+      "variant": "dashed",
+      "id": "edge-14e11ea5714be7cea7ff"
+    },
+    {
+      "from": "secret",
+      "to": "client",
+      "label": "注入配置",
+      "variant": "security",
+      "id": "edge-b88315fb223dc8ce3c14"
+    },
+    {
+      "from": "client",
+      "to": "model",
+      "label": "发送消息",
+      "variant": "emphasis",
+      "id": "edge-643d8d2ba6750d75f3e7"
+    },
+    {
+      "from": "model",
+      "to": "client",
+      "label": "响应或错误",
+      "variant": "default",
+      "id": "edge-9ab1514444b190ba6d10"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "模板处理与状态管理",
+      "wraps": [
+        "http",
+        "executor",
+        "tasks"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "模型调用",
+      "wraps": [
+        "client",
+        "model"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "grid"
+  }
+}

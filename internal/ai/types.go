@@ -1,9 +1,10 @@
 package ai
 
-import "strings"
+import "encoding/json"
 
 // ChatCompletionRequest is the request body for the OpenAI-compatible chat/completions endpoint.
 type ChatCompletionRequest struct {
+	Tools          []Tool          `json:"tools,omitempty"`
 	Model          string          `json:"model"`
 	Messages       []ChatMessage   `json:"messages"`
 	Temperature    *float64        `json:"temperature,omitempty"`
@@ -15,10 +16,37 @@ type ChatCompletionRequest struct {
 	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
 }
 
+// Tool describes a function offered to the model. Parameters is JSON Schema.
+type Tool struct {
+	Type     string             `json:"type"`
+	Function FunctionDefinition `json:"function"`
+}
+
+type FunctionDefinition struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+type ToolCall struct {
+	Index    *int         `json:"index,omitempty"` // SSE only
+	ID       string       `json:"id"`
+	Type     string       `json:"type"`
+	Function FunctionCall `json:"function"`
+}
+
+type FunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
 // ChatMessage represents a message in the chat conversation.
 type ChatMessage struct {
-	Role    string      `json:"role"`
-	Content interface{} `json:"content"` // string or []ContentPart
+	ToolCalls        []ToolCall  `json:"tool_calls,omitempty"`
+	ToolCallID       string      `json:"tool_call_id,omitempty"`
+	ReasoningContent string      `json:"reasoning_content,omitempty"`
+	Role             string      `json:"role"`
+	Content          interface{} `json:"content"` // string or []ContentPart
 }
 
 // ContentPart is a multimodal content block (text or image).
@@ -73,14 +101,4 @@ type ChunkChoice struct {
 	Index        int         `json:"index"`
 	Delta        ChatMessage `json:"delta"`
 	FinishReason *string     `json:"finish_reason,omitempty"`
-}
-
-// IsVisionModel reports whether the model name indicates a vision-capable model.
-func IsVisionModel(model string) bool {
-	for _, prefix := range []string{"qwen-vl", "qwen2-vl", "qwen2.5-vl"} {
-		if strings.HasPrefix(model, prefix) {
-			return true
-		}
-	}
-	return model == "qwen-omni" || model == "qwen2.5-omni"
 }

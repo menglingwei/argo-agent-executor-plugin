@@ -2,9 +2,11 @@
 .DS_Store
 /bin/
 /agent-executor-plugin
-/ai-executor-plugin
 .env
 .env.*
 *.pem
 *.key
 /examples/README.md
+/examples/inputs/
+
+/.archify/

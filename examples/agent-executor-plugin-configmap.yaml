@@ -6,6 +6,42 @@ data:
     command:
     - /plugin
     env:
+    - name: AI_TASK_TIMEOUT
+      valueFrom:
+        configMapKeyRef:
+          key: AI_TASK_TIMEOUT
+          name: agent-policy
+          optional: true
+    - name: AI_MAX_TASK_TIMEOUT
+      valueFrom:
+        configMapKeyRef:
+          key: AI_MAX_TASK_TIMEOUT
+          name: agent-policy
+          optional: true
+    - name: AGENT_DEFAULT_MAX_TURNS
+      valueFrom:
+        configMapKeyRef:
+          key: AGENT_DEFAULT_MAX_TURNS
+          name: agent-policy
+          optional: true
+    - name: AGENT_MAX_TURNS
+      valueFrom:
+        configMapKeyRef:
+          key: AGENT_MAX_TURNS
+          name: agent-policy
+          optional: true
+    - name: AGENT_TOOLS
+      valueFrom:
+        configMapKeyRef:
+          key: allowed
+          name: agent-tools
+          optional: true
+    - name: AGENT_MCP_URL
+      valueFrom:
+        configMapKeyRef:
+          key: mcp-url
+          name: agent-tools
+          optional: true
     - name: AI_DEFAULT_PROVIDER
       value: dashscope
     - name: AI_DASHSCOPE_API_KEY
@@ -13,13 +49,19 @@ data:
         secretKeyRef:
           key: api-key
           name: ai-dashscope-creds
+          optional: true
     - name: AI_DASHSCOPE_BASE_URL
       valueFrom:
         secretKeyRef:
           key: base-url
           name: ai-dashscope-creds
           optional: true
-    image: ghcr.io/menglingwei/agent-executor-plugin:v0.1.0
+    envFrom:
+    - configMapRef:
+        name: agent-input
+        optional: true
+      prefix: AGENT_INPUT_
+    image: ghcr.io/menglingwei/agent-executor-plugin:v0.3.0
     imagePullPolicy: IfNotPresent
     name: agent-executor
     ports:
@@ -32,7 +74,13 @@ data:
         cpu: 250m
         memory: 64Mi
     securityContext:
-      runAsNonRoot: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 65532
 kind: ConfigMap
 metadata:
   labels:

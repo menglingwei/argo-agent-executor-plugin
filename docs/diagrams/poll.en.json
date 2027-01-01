@@ -1,0 +1,118 @@
+{
+  "meta": {
+    "locale": "en",
+    "output": "sequence.html",
+    "quality_profile": "showcase",
+    "title": "Polling and timeout · One deadline per step"
+  },
+  "participants": [
+    {
+      "id": "argo",
+      "type": "external",
+      "label": "Argo Agent",
+      "sublabel": "Polls"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Plugin",
+      "sublabel": "Task lookup"
+    },
+    {
+      "id": "task",
+      "type": "backend",
+      "label": "Background task",
+      "sublabel": "Owns deadline"
+    },
+    {
+      "id": "model",
+      "type": "cloud",
+      "label": "Model API",
+      "sublabel": "Generates reply"
+    }
+  ],
+  "messages": [
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "Submit template",
+      "variant": "emphasis",
+      "id": "edge-eae41eda8fe220d2de33",
+      "y": 180
+    },
+    {
+      "from": "api",
+      "to": "task",
+      "label": "Register and start",
+      "variant": "dashed",
+      "id": "edge-c27374f24addbfa42467",
+      "y": 210
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "Running · default 5 s",
+      "variant": "return",
+      "id": "edge-85ec77d8fd24cc762401",
+      "y": 240
+    },
+    {
+      "from": "task",
+      "to": "model",
+      "label": "Call with deadline",
+      "variant": "emphasis",
+      "id": "edge-4f093fb46d6fba345617",
+      "y": 270
+    },
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "Poll with same spec",
+      "variant": "default",
+      "id": "edge-f0078f48c9b23b1df596",
+      "y": 300
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "Running · same deadline",
+      "variant": "return",
+      "id": "edge-60fc84921042850a89a1",
+      "y": 330
+    },
+    {
+      "from": "model",
+      "to": "task",
+      "label": "Response or failure",
+      "variant": "return",
+      "id": "edge-bfea4b53fac94863bc9a",
+      "y": 360
+    },
+    {
+      "from": "task",
+      "to": "api",
+      "label": "Save outcome · timeout → Failed",
+      "variant": "dashed",
+      "id": "edge-ba6c9c1f4a27e40c231f",
+      "y": 396
+    },
+    {
+      "from": "argo",
+      "to": "api",
+      "label": "Poll again",
+      "variant": "default",
+      "id": "edge-e7de5af047170e9a8898",
+      "y": 426
+    },
+    {
+      "from": "api",
+      "to": "argo",
+      "label": "Result or failure reason",
+      "variant": "return",
+      "id": "edge-4b424735872aa2ff75f0",
+      "y": 456
+    }
+  ],
+  "schema_version": 1,
+  "diagram_type": "sequence"
+}

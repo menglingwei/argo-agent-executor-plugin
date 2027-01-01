@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -47,7 +49,7 @@ func NewServer(addr string, executor Executor) *Server {
 func (s *Server) readToken() {
 	token, err := os.ReadFile("/var/run/argo/token")
 	if err != nil {
-		log.Printf("WARNING: /var/run/argo/token not readable (%v) — auth disabled", err)
+		log.Printf("WARNING: /var/run/argo/token not readable (%v)", err)
 		return
 	}
 	s.token = "Bearer " + string(bytes.TrimSpace(token))
@@ -55,6 +57,9 @@ func (s *Server) readToken() {
 
 // Start begins listening and blocks until the server stops.
 func (s *Server) Start() error {
+	if len(s.token) <= len("Bearer ") {
+		return fmt.Errorf("agent requires Argo authentication")
+	}
 	log.Printf("agent-executor-plugin listening on %s", s.httpServer.Addr)
 	return s.httpServer.ListenAndServe()
 }
@@ -66,17 +71,20 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 func (s *Server) handleTemplateExecute(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
+		slog.Warn("template request rejected", "reason", "method_not_allowed", "status", 405)
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 
 	if s.token != "" && r.Header.Get("Authorization") != s.token {
+		slog.Warn("template request rejected", "reason", "forbidden", "status", 403)
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
 
 	var args plugin.ExecuteTemplateArgs
 	if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
+		slog.Error("template request rejected", "reason", "invalid_json", "type", fmt.Sprintf("%T", err))
 		writeJSON(w, plugin.ExecuteTemplateReply{
 			Node: plugin.NodeResult{Phase: plugin.PhaseError, Message: "invalid request: " + err.Error()},
 		})
@@ -90,6 +98,7 @@ func (s *Server) handleTemplateExecute(w http.ResponseWriter, r *http.Request) {
 
 	reply, err := s.executor.Execute(r.Context(), &args)
 	if err != nil {
+		args.Logger().Error("executor failed", "type", fmt.Sprintf("%T", err))
 		writeJSON(w, plugin.ExecuteTemplateReply{
 			Node: plugin.NodeResult{Phase: plugin.PhaseError, Message: err.Error()},
 		})
@@ -101,10 +110,14 @@ func (s *Server) handleTemplateExecute(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("ok"))
+	if _, err := w.Write([]byte("ok")); err != nil {
+		slog.Warn("health response write failed", "type", fmt.Sprintf("%T", err))
+	}
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Error("template response write failed", "type", fmt.Sprintf("%T", err))
+	}
 }

@@ -1,0 +1,47 @@
+# Deliberately fail both branches and check their actual error reasons.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: agent-live-limits-
+spec:
+  serviceAccountName: argo-workflow
+  entrypoint: limits
+  activeDeadlineSeconds: 180
+  arguments:
+    parameters:
+    - name: model
+    - name: task-timeout
+      value: "1s"
+    - name: max-turns
+      value: "1"
+  templates:
+  - name: limits
+    dag:
+      failFast: false
+      tasks:
+      - name: deadline
+        template: deadline
+      - name: turns
+        template: turns
+  - name: deadline
+    plugin:
+      agent:
+        runtime: llm
+        provider: dashscope
+        model: "{{workflow.parameters.model}}"
+        task: "Write out the numbers one through one hundred in English."
+        timeout: "{{workflow.parameters.task-timeout}}"
+        maxTokens: 256
+        stream: true
+  - name: turns
+    plugin:
+      agent:
+        runtime: agent
+        taskId: turns
+        provider: dashscope
+        model: "{{workflow.parameters.model}}"
+        task: "You must call list_files with path . before answering. List the names returned."
+        tools: [list_files]
+        timeout: 90s
+        maxTurns: "{{workflow.parameters.max-turns}}"
+        maxTokens: 512
