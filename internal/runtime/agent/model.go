@@ -66,8 +66,8 @@ func (m chatModel) Generate(ctx context.Context, in []*schema.Message, _ ...mode
 		return nil, errors.New("expected a single agent response")
 	}
 	choice := resp.Choices[0]
-	if reason := choice.FinishReason; reason != "" && reason != "stop" && reason != "tool_calls" {
-		return nil, errors.New("incomplete model response")
+	if err := ai.CheckFinish(choice.FinishReason, true); err != nil {
+		return nil, err
 	}
 	calls := choice.Message.ToolCalls
 	if len(calls) > 0 && m.result.Turns >= m.spec.MaxTurns {

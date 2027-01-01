@@ -30,7 +30,7 @@ kubectl -n argo create secret generic ai-dashscope-creds \
   --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
 make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
 ```
-For other clusters run make docker-build-push and make plugin-install with the same DOCKER_REPO and VERSION overrides. The default image is `ghcr.io/menglingwei/agent-executor-plugin:v0.3.0`.
+For other clusters run make docker-build-push and make plugin-install with the same DOCKER_REPO and VERSION overrides. The default image is `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`.
 
 ### Publish the reusable template
 
@@ -148,6 +148,10 @@ Filter by workflow, uid and template. Agent attempts also include task_id and at
 | reason=tool_denied or tool_error | Check tool grants, input names and arguments |
 | reason=max_turns | The Argo node shows the configured limit, e.g. `Agent reached maxTurns (1) before completing the task`. Allow another turn for the model to use the tool result |
 | reason=mcp_setup | Check endpoint connectivity |
+| reason=output_limit | The model reported truncation. Check maxTokens and the model limit. Shorten the task or adjust the budget |
+| reason=empty_response | No usable final text. Check model behavior and the output budget |
+| reason=invalid_json_output | Invalid JSON in LLM JSON mode. Check the prompt and model support |
+| reason=incomplete_response | Abnormal completion or interrupted stream |
 | reason=runtime_error | Check Argo node status for an unclassified runtime failure |
 
 Logs omit request bodies, credentials, tool content and provider response bodies. Keep workflow, template, model and task identifiers free of sensitive data. Both runtimes omit provider response bodies from node errors. HTTP failures include the status code, for example `task failed: provider_http (HTTP 403)`.

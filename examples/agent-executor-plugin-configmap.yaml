@@ -61,7 +61,7 @@ data:
         name: agent-input
         optional: true
       prefix: AGENT_INPUT_
-    image: ghcr.io/menglingwei/agent-executor-plugin:v0.3.0
+    image: ghcr.io/menglingwei/agent-executor-plugin:v0.3.1
     imagePullPolicy: IfNotPresent
     name: agent-executor
     ports:

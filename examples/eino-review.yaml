@@ -112,7 +112,7 @@ spec:
         workspace: /workspace
         maxTurns: "{{workflow.parameters.max-turns}}"
         timeout: "{{workflow.parameters.task-timeout}}"
-        maxTokens: 8192
+        maxTokens: 16384
         temperature: 0.1
   - name: hold
     suspend:

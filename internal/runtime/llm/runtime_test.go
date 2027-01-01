@@ -62,3 +62,25 @@ func TestSystemPromptMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestFinalText(t *testing.T) {
+	for _, tc := range []struct {
+		content              any
+		finish, format, want string
+		problem              error
+	}{
+		{nil, "stop", "", "", ai.ErrEmptyResponse},
+		{"   ", "stop", "", "", ai.ErrEmptyResponse},
+		{"partial", "length", "", "", ai.ErrOutputLimit},
+		{"", "content_filter", "", "", ai.ErrIncomplete},
+		{"{}", "tool_calls", "", "", ai.ErrIncomplete},
+		{"broken", "stop", "json", "", ai.ErrInvalidJSON},
+		{"{}", "stop", "json", "{}", nil},
+		{[]any{map[string]any{"type": "text", "text": "A"}, map[string]any{"type": "text", "text": "B"}}, "", "", "AB", nil},
+	} {
+		got, err := finalText(ai.Choice{Message: ai.ChatMessage{Content: tc.content}, FinishReason: tc.finish}, tc.format)
+		if got != tc.want || err != tc.problem {
+			t.Errorf("%+v: got %q, %v", tc, got, err)
+		}
+	}
+}

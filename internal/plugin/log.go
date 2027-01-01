@@ -54,7 +54,13 @@ func failureReason(err error) string {
 		return "dns_error"
 	case errors.As(err, &network):
 		return "network_error"
-	case errors.Is(err, io.ErrUnexpectedEOF):
+	case errors.Is(err, ai.ErrEmptyResponse):
+		return "empty_response"
+	case errors.Is(err, ai.ErrOutputLimit):
+		return "output_limit"
+	case errors.Is(err, ai.ErrInvalidJSON):
+		return "invalid_json_output"
+	case errors.Is(err, ai.ErrIncomplete), errors.Is(err, io.ErrUnexpectedEOF):
 		return "incomplete_response"
 	case errors.As(err, &syntax):
 		return "invalid_json"

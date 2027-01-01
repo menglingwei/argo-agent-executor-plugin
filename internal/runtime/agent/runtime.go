@@ -66,7 +66,7 @@ func (r Runner) Run(ctx context.Context, s *runtime.Spec) (*runtime.Result, erro
 		return nil, fmt.Errorf("agent turn %d: %w", out.Turns, err)
 	}
 	if msg == nil || strings.TrimSpace(msg.Content) == "" {
-		return nil, errors.New("agent returned no final text")
+		return nil, ai.ErrEmptyResponse
 	}
 	out.Content = msg.Content
 	return out, nil

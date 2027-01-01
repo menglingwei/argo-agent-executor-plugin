@@ -30,7 +30,7 @@ kubectl -n argo create secret generic ai-dashscope-creds \
   --from-literal=base-url=https://dashscope.aliyuncs.com/compatible-mode/v1
 make plugin-deploy KIND_CLUSTER=argo-plugin-test NAMESPACE=argo
 ```
-其他集群可设置 DOCKER_REPO 和 VERSION，依次执行 make docker-build-push 和 make plugin-install（两次传入相同变量）。默认镜像为 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.0`.
+其他集群可设置 DOCKER_REPO 和 VERSION，依次执行 make docker-build-push 和 make plugin-install（两次传入相同变量）。默认镜像为 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`.
 
 ### 发布通用模板
 
@@ -148,6 +148,10 @@ kubectl -n argo logs -l "workflows.argoproj.io/workflow=$WORKFLOW" \
 | reason=tool_denied 或 tool_error | 检查工具清单、输入文件名和工具参数 |
 | reason=max_turns | Argo 节点消息显示实际轮数上限，例如 `Agent reached maxTurns (1) before completing the task`。模型需要额外一轮推理来处理工具结果 |
 | reason=mcp_setup | 检查服务地址及连接 |
+| reason=output_limit | 模型报告输出被截断。检查 maxTokens 和模型限制，精简任务或适当提高预算 |
+| reason=empty_response | 未返回可用的最终文本，检查模型及输出预算 |
+| reason=invalid_json_output | LLM 的 JSON 模式收到无效 JSON，检查提示词与模型支持 |
+| reason=incomplete_response | 模型未正常结束或流式传输中断 |
 | reason=runtime_error | 未分类的运行时错误，结合 Argo 节点状态排查 |
 
 日志省略请求正文、凭据、工具内容和供应商响应正文。工作流名、模板名、模型和任务标识会进入日志，请勿在这些字段中放置敏感内容。两种运行时的节点消息均省略上游响应正文，HTTP 失败会标明状态码，例如 `task failed: provider_http (HTTP 403)`。

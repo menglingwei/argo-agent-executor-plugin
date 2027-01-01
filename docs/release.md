@@ -14,20 +14,21 @@ make vet test build
 make docker-multi VERSION=local-multi
 kubectl config current-context
 make plugin-deploy KIND_CLUSTER=argo-plugin-test
+make kind-truncation-test MODEL=deepseek-v4.1-flash
 make kind-regression MODEL=deepseek-v4.1-flash VISION_MODEL=qwen3.8-max
 ```
 
 ## 2. 发布 / Publish
 
-将通过检查的改动合入 main。确认 GitHub CI 成功后，仅为未发布的新版本推送标签。以下以首次发布为例。不要移动已发布的标签。
+将通过检查的改动合入 main。确认 GitHub CI 成功后，仅为未发布的新版本推送标签。以下以补丁发布为例。不要移动已发布的标签。
 
-Merge reviewed changes into main and wait for CI. Tag only a new version. The commands below illustrate the first release. Never move a published tag.
+Merge reviewed changes into main and wait for CI. Tag only a new version. The commands below illustrate a patch release. Never move a published tag.
 
 ```sh
 git switch main
 git pull --ff-only
-git tag v0.3.0
-git push origin refs/tags/v0.3.0
+git tag v0.3.1
+git push origin refs/tags/v0.3.1
 gh run list --workflow release.yaml
 ```
 
@@ -46,7 +47,7 @@ Buildx publishes one index for linux/amd64 and linux/arm64 with version and shor
 Check [package settings](https://github.com/users/menglingwei/packages/container/agent-executor-plugin/settings) after the initial push. Review image contents and metadata before enabling public access. Check anonymous pulls using an empty auth file. Pin production to the index digest. Roll back by restoring the previous verified digest and checking the image used by new workflows.
 
 ```sh
-IMAGE=ghcr.io/menglingwei/agent-executor-plugin:v0.3.0
+IMAGE=ghcr.io/menglingwei/agent-executor-plugin:v0.3.1
 docker buildx imagetools inspect "$IMAGE"
 auth=$(mktemp)
 printf '{"auths":{}}\n' > "$auth"

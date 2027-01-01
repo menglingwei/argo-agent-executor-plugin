@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -26,7 +27,10 @@ func (r Runner) Run(ctx context.Context, spec *runtime.Spec) (*runtime.Result, e
 	if len(resp.Choices) == 0 {
 		return nil, fmt.Errorf("no choices in response")
 	}
-	content := extractContent(resp.Choices[0].Message.Content)
+	content, err := finalText(resp.Choices[0], spec.OutputFormat)
+	if err != nil {
+		return nil, err
+	}
 	return &runtime.Result{
 		Model: resp.Model, Task: spec.Task, Content: content,
 		PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens, TotalTokens: resp.Usage.TotalTokens,
@@ -63,18 +67,34 @@ func resolveImage(image string) (string, error) {
 	return "", fmt.Errorf("image must be an HTTP(S) or data URL")
 }
 
-func extractContent(content interface{}) string {
+func finalText(choice ai.Choice, format string) (string, error) {
+	if err := ai.CheckFinish(choice.FinishReason, false); err != nil {
+		return "", err
+	}
+	content := extractContent(choice.Message.Content)
+	if strings.TrimSpace(content) == "" {
+		return "", ai.ErrEmptyResponse
+	}
+	if format == "json" && !json.Valid([]byte(content)) {
+		return "", ai.ErrInvalidJSON
+	}
+	return content, nil
+}
+
+func extractContent(content any) string {
 	switch v := content.(type) {
 	case string:
 		return v
-	case []interface{}:
+	case []any:
+		var text strings.Builder
 		for _, part := range v {
 			if m, ok := part.(map[string]interface{}); ok && m["type"] == "text" {
 				if t, ok := m["text"].(string); ok {
-					return t
+					text.WriteString(t)
 				}
 			}
 		}
+		return text.String()
 	}
-	return fmt.Sprintf("%v", content)
+	return ""
 }

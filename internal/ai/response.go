@@ -6,6 +6,28 @@ import (
 	"strings"
 )
 
+var (
+	ErrEmptyResponse = errors.New("model returned no final text")
+	ErrOutputLimit   = errors.New("model reached its output limit")
+	ErrIncomplete    = errors.New("incomplete model response")
+	ErrInvalidJSON   = errors.New("invalid JSON output")
+)
+
+// CheckFinish allows providers to omit the reason. Only an agent can act on tool calls.
+func CheckFinish(reason string, allowTools bool) error {
+	switch reason {
+	case "", "stop":
+		return nil
+	case "length":
+		return ErrOutputLimit
+	case "tool_calls":
+		if allowTools {
+			return nil
+		}
+	}
+	return ErrIncomplete
+}
+
 // Validate a whole batch before allowing the first tool to run.
 func checkedResponse(resp *ChatCompletionResponse) (*ChatCompletionResponse, error) {
 	if len(resp.Choices) == 0 {

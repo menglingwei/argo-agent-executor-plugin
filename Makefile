@@ -1,6 +1,6 @@
 BINARY := agent-executor-plugin
 DOCKER_REPO := ghcr.io/menglingwei/agent-executor-plugin
-VERSION ?= v0.3.0
+VERSION ?= v0.3.1
 KIND_CLUSTER ?= argo-plugin-test
 NAMESPACE ?= argo
 PLATFORMS ?= linux/amd64,linux/arm64
@@ -129,3 +129,7 @@ kind-regression: ## Run all live suites on dedicated Kind (requires MODEL and VI
 	$(MAKE) kind-prompt-test
 	$(MAKE) kind-image-test MODEL="$(VISION_MODEL)"
 	$(MAKE) kind-policy-test
+
+.PHONY: kind-truncation-test
+kind-truncation-test: ## Check a one-token completion fails on a live model reporting length
+	KIND_CLUSTER=$(KIND_CLUSTER) NAMESPACE=$(NAMESPACE) bash testdata/kind/truncation.sh
