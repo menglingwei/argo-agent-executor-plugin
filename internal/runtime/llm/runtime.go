@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
 )
 
 type Runner struct{ Provider ai.Provider }

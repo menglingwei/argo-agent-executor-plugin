@@ -93,7 +93,7 @@ kubectl -n "$NS" apply -f deploy/controller-taskset-status.yaml
 
 Use the generated ConfigMap. Keep `examples/plugin.yaml` as build input only.
 
-Nodes must reach `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1` and Pods must reach the model API. Review existing resources first. Skip creation if the model Secret exists. Otherwise set `DASHSCOPE_KEY_FILE` to a file outside the repository containing just the key without a trailing newline. Adjust the endpoint for your region and plan.
+Nodes must reach `ghcr.io/agentinfralabs/agent-executor-plugin:v0.3.1` and Pods must reach the model API. Review existing resources first. Skip creation if the model Secret exists. Otherwise set `DASHSCOPE_KEY_FILE` to a file outside the repository containing just the key without a trailing newline. Adjust the endpoint for your region and plan.
 
 ```sh
 kubectl -n "$NS" create secret generic ai-dashscope-creds \

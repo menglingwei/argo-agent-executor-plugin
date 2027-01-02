@@ -1,4 +1,4 @@
-module github.com/menglingwei/argo-agent-executor-plugin
+module github.com/AgentInfraLabs/argo-agent-executor-plugin
 
 go 1.26.0
 

@@ -27,8 +27,9 @@ Merge reviewed changes into main and wait for CI. Tag only a new version. The co
 ```sh
 git switch main
 git pull --ff-only
-git tag v0.3.1
-git push origin refs/tags/v0.3.1
+: "${NEW_VERSION:?Set NEW_VERSION to an unpublished vX.Y.Z}"
+git tag "$NEW_VERSION"
+git push origin "refs/tags/$NEW_VERSION"
 gh run list --workflow release.yaml
 ```
 
@@ -42,12 +43,12 @@ Buildx publishes one index for linux/amd64 and linux/arm64 with version and shor
 
 ## 3. 验证与回退 / Verification and rollback
 
-首次发布后检查 [Package 设置](https://github.com/users/menglingwei/packages/container/agent-executor-plugin/settings)。公开前检查镜像内容和元数据。公开后用空凭据验证拉取。生产部署建议固定索引摘要。回退时恢复上一个已验证摘要，为新工作流检查实际使用的镜像。
+首次发布后检查 [Package 设置](https://github.com/orgs/AgentInfraLabs/packages/container/agent-executor-plugin/settings)。公开前检查镜像内容和元数据。公开后用空凭据验证拉取。生产部署建议固定索引摘要。回退时恢复上一个已验证摘要，为新工作流检查实际使用的镜像。
 
-Check [package settings](https://github.com/users/menglingwei/packages/container/agent-executor-plugin/settings) after the initial push. Review image contents and metadata before enabling public access. Check anonymous pulls using an empty auth file. Pin production to the index digest. Roll back by restoring the previous verified digest and checking the image used by new workflows.
+Check [package settings](https://github.com/orgs/AgentInfraLabs/packages/container/agent-executor-plugin/settings) after the initial push. Review image contents and metadata before enabling public access. Check anonymous pulls using an empty auth file. Pin production to the index digest. Roll back by restoring the previous verified digest and checking the image used by new workflows.
 
 ```sh
-IMAGE=ghcr.io/menglingwei/agent-executor-plugin:v0.3.1
+IMAGE=ghcr.io/agentinfralabs/agent-executor-plugin:v0.3.1
 docker buildx imagetools inspect "$IMAGE"
 auth=$(mktemp)
 printf '{"auths":{}}\n' > "$auth"

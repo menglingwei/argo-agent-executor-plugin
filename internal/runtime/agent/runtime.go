@@ -13,8 +13,8 @@ import (
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/flow/agent/react"
 	"github.com/cloudwego/eino/schema"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

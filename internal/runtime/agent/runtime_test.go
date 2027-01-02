@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
 )
 
 func TestReAct(t *testing.T) {

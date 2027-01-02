@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
 )
 
 func TestConfiguredProvider(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
 )
 
 var taskName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")

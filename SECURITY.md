@@ -2,7 +2,7 @@
 
 [简体中文](SECURITY.zh-CN.md) · **English**
 
-Use GitHub’s [private vulnerability form](https://github.com/menglingwei/argo-agent-executor-plugin/security/advisories/new) or open **Security → Report a vulnerability** in the repository. If unavailable, ask for a private contact in a public issue without posting vulnerability details.
+Use GitHub’s [private vulnerability form](https://github.com/AgentInfraLabs/argo-agent-executor-plugin/security/advisories/new) or open **Security → Report a vulnerability** in the repository. If unavailable, ask for a private contact in a public issue without posting vulnerability details.
 
 ## What to include
 

@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime/agent"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime/llm"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/agent"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/llm"
 )
 
 type ExecuteTemplateArgs struct {

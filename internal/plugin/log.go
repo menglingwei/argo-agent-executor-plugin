@@ -11,8 +11,8 @@ import (
 	"log/slog"
 	"net"
 
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/ai"
-	"github.com/menglingwei/argo-agent-executor-plugin/internal/runtime/agent"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/agent"
 )
 
 func (args *ExecuteTemplateArgs) Logger() *slog.Logger {

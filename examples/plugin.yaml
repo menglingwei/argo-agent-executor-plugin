@@ -6,7 +6,7 @@ spec:
   sidecar:
     container:
       name: agent-executor
-      image: ghcr.io/menglingwei/agent-executor-plugin:v0.3.1
+      image: ghcr.io/agentinfralabs/agent-executor-plugin:v0.3.1
       imagePullPolicy: IfNotPresent
       command: [/plugin]
       ports:

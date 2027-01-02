@@ -1,5 +1,5 @@
 BINARY := agent-executor-plugin
-DOCKER_REPO := ghcr.io/menglingwei/agent-executor-plugin
+DOCKER_REPO := ghcr.io/agentinfralabs/agent-executor-plugin
 VERSION ?= v0.3.1
 KIND_CLUSTER ?= argo-plugin-test
 NAMESPACE ?= argo

@@ -60,3 +60,15 @@ make kind-test KIND_CLUSTER="$KIND_CLUSTER" NAMESPACE=argo MODEL="$MODEL"
 [验收脚本](../testdata/kind/test.sh)校验 `generate` 返回 `NOTE`、`stream` 返回 `note`、`read` 经 2 或 3 轮推理读回随机值，最后清理临时 ConfigMap。
 
 The [check](../testdata/kind/test.sh) verifies `NOTE`, then `note`, then retrieval of the random value in two or three Eino turns. It removes its temporary ConfigMap on exit.
+
+## Organization migration / 组织迁移复验
+
+The new image `ghcr.io/agentinfralabs/agent-executor-plugin:v0.3.1` retains the index digest recorded above. After an anonymous pull, we repeated these live DashScope checks on Kind with Argo Workflows **v4.1.8**.
+
+组织镜像沿用上表的索引摘要。匿名拉取后，本次仅在 Kind 的 Argo Workflows **v4.1.8** 上复验了以下真实百炼工作流。
+
+| Workflow | Expected and observed / 预期与实测 |
+| --- | --- |
+| `agent-executor-btz4c` | Succeeded · `ARGO_OK` |
+| `agent-live-jpzj6` | Succeeded · LLM → SSE → Eino tool call / 工具调用 |
+| `agent-live-limits-t6vbx` | Failed as expected / 预期失败 · `deadline_exceeded`, `max_turns` |

@@ -93,7 +93,7 @@ kubectl -n "$NS" apply -f deploy/controller-taskset-status.yaml
 
 安装使用生成好的 ConfigMap。`examples/plugin.yaml` 是构建输入，请勿直接提交给 Kubernetes。
 
-节点需能拉取 `ghcr.io/menglingwei/agent-executor-plugin:v0.3.1`，Pod 需能访问模型 API。先检查同名资源。已有模型 Secret 请跳过创建。否则设置 `DASHSCOPE_KEY_FILE` 为仓库外仅含密钥且无末尾换行的文件路径，按账号地域和套餐替换端点。
+节点需能拉取 `ghcr.io/agentinfralabs/agent-executor-plugin:v0.3.1`，Pod 需能访问模型 API。先检查同名资源。已有模型 Secret 请跳过创建。否则设置 `DASHSCOPE_KEY_FILE` 为仓库外仅含密钥且无末尾换行的文件路径，按账号地域和套餐替换端点。
 
 ```sh
 kubectl -n "$NS" create secret generic ai-dashscope-creds \
