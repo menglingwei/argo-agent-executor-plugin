@@ -3,7 +3,7 @@
     "locale": "zh-CN",
     "output": "architecture.html",
     "quality_profile": "showcase",
-    "title": "LLM 运行时 · 单次模型调用"
+    "title": "Argo Workflows Agent Executor Plugin · LLM 运行时 · 单次模型调用"
   },
   "components": [
     {

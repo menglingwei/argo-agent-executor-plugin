@@ -1,6 +1,13 @@
-# Argo Agent Executor Plugin · Deployment
+# Argo Workflows Agent Executor Plugin · Deployment
 
 [中文](deploy.md) | [English](deploy.en.md)
+
+Clone the project and run the commands below from its root directory.
+
+```sh
+git clone https://github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin.git
+cd argo-workflows-agent-executor-plugin
+```
 
 ## 1. Connect to Argo Workflows
 

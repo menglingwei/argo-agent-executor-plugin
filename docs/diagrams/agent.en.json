@@ -3,7 +3,7 @@
     "locale": "en",
     "output": "architecture.html",
     "quality_profile": "showcase",
-    "title": "Two runtimes in one executor"
+    "title": "Argo Workflows Agent Executor Plugin · Two runtimes in one executor"
   },
   "components": [
     {

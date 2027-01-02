@@ -6,7 +6,7 @@ package runtime
 import (
 	"context"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/ai"
 )
 
 // Complete sends one model turn using the same sampling and transport settings for both runtimes.

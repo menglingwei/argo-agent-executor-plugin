@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/plugin"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/server"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/plugin"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/server"
 )
 
 func main() {

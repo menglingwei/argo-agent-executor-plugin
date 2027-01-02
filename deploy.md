@@ -1,6 +1,13 @@
-# Argo Agent Executor Plugin · 部署指南
+# Argo Workflows Agent Executor Plugin · 部署指南
 
 [中文](deploy.md) | [English](deploy.en.md)
+
+先下载项目，再从仓库根目录执行下文的命令。
+
+```sh
+git clone https://github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin.git
+cd argo-workflows-agent-executor-plugin
+```
 
 ## 1. 接入 Argo Workflows
 

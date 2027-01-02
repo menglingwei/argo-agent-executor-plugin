@@ -3,7 +3,7 @@
     "locale": "zh-CN",
     "output": "sequence.html",
     "quality_profile": "showcase",
-    "title": "轮询与超时 · 一个步骤只有一个截止时间"
+    "title": "Argo Workflows Agent Executor Plugin · 轮询与超时 · 一个步骤只有一个截止时间"
   },
   "participants": [
     {

@@ -2,7 +2,7 @@
 
 **简体中文** · [English](SECURITY.md)
 
-请使用 GitHub 的[私密漏洞报告](https://github.com/AgentInfraLabs/argo-agent-executor-plugin/security/advisories/new)。也可以在仓库的 **Security → Report a vulnerability** 进入。若入口不可用，请仅在公开 Issue 请求维护者提供私密联系方式，不要公开漏洞细节。
+请使用 GitHub 的[私密漏洞报告](https://github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/security/advisories/new)。也可以在仓库的 **Security → Report a vulnerability** 进入。若入口不可用，请仅在公开 Issue 请求维护者提供私密联系方式，不要公开漏洞细节。
 
 ## 报告内容
 

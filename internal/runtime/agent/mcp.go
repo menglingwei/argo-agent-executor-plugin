@@ -50,7 +50,7 @@ func connect(ctx context.Context, endpoint string) (*mcp.ClientSession, error) {
 	if endpoint == "" {
 		return nil, ErrTool
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "argo-agent-executor-plugin", Version: "0.3.0"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "argo-workflows-agent-executor-plugin", Version: "0.3.0"}, nil)
 	httpClient := &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: httpClient, MaxRetries: -1}, nil)
 }

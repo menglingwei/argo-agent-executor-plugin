@@ -6,8 +6,8 @@ package llm
 import (
 	"testing"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime"
 )
 
 func TestResolveImage_URL(t *testing.T) {

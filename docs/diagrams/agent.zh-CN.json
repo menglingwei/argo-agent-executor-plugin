@@ -3,7 +3,7 @@
     "locale": "zh-CN",
     "output": "architecture.html",
     "quality_profile": "showcase",
-    "title": "一个插件中的两种运行时"
+    "title": "Argo Workflows Agent Executor Plugin · 一个插件中的两种运行时"
   },
   "components": [
     {

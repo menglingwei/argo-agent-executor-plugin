@@ -1,4 +1,4 @@
-# Argo Agent Executor Plugin design
+# Argo Workflows Agent Executor Plugin design
 
 [中文](design.zh-CN.md) · [ADR-0003](adr/0003-in-process.en.md) · [Deployment](../deploy.en.md) · [LLM timing and failures](llm-runtime.en.md)
 

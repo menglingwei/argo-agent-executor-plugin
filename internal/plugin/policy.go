@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime"
 )
 
 type executionPolicy struct {

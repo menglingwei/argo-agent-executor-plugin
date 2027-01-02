@@ -3,7 +3,7 @@
     "locale": "en",
     "output": "architecture.html",
     "quality_profile": "showcase",
-    "title": "LLM runtime · One model call"
+    "title": "Argo Workflows Agent Executor Plugin · LLM runtime · One model call"
   },
   "components": [
     {

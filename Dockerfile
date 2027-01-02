@@ -14,8 +14,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build GOOS=$TARGETOS GOARCH=$TARGE
 FROM scratch
 ARG VERSION REVISION
 LABEL org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.source="https://github.com/AgentInfraLabs/argo-agent-executor-plugin" \
-      org.opencontainers.image.title="Argo Agent Executor Plugin" \
+      org.opencontainers.image.source="https://github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin" \
+      org.opencontainers.image.title="Argo Workflows Agent Executor Plugin" \
       org.opencontainers.image.version=$VERSION \
       org.opencontainers.image.revision=$REVISION
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/

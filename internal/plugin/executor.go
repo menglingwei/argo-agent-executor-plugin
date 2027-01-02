@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/agent"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/llm"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime/agent"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime/llm"
 )
 
 type ExecuteTemplateArgs struct {

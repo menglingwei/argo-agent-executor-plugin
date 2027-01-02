@@ -14,7 +14,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/plugin"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/plugin"
 )
 
 // Executor is the interface the server delegates plugin execution to.

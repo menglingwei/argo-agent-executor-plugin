@@ -1,3 +1,4 @@
+# Source: https://github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin
 apiVersion: argoproj.io/v1alpha1
 kind: ExecutorPlugin
 metadata:

@@ -1,4 +1,4 @@
-# User guide · Argo Agent Executor Plugin
+# User guide · Argo Workflows Agent Executor Plugin
 
 [简体中文](user-guide.zh-CN.md) · **English** · [Overview](../README.md) · [Administrator setup](../deploy.en.md)
 

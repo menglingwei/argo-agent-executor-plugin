@@ -27,6 +27,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check repository and image source
+        run: |
+          grep -Fx "module github.com/$GITHUB_REPOSITORY" go.mod
+          grep -F "org.opencontainers.image.source=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\"" Dockerfile
       - name: Require a stable version on main
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]

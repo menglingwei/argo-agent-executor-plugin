@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime/agent"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime/agent"
 )
 
 func TestAgentFailureLoggedOnceBeforePoll(t *testing.T) {

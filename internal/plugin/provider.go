@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/ai"
 )
 
 // ValidateStartup checks the operator's primary profile before opening the

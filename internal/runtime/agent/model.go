@@ -10,8 +10,8 @@ import (
 
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/ai"
-	"github.com/AgentInfraLabs/argo-agent-executor-plugin/internal/runtime"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/ai"
+	"github.com/AgentInfraLabs/argo-workflows-agent-executor-plugin/internal/runtime"
 )
 
 // chatModel bridges one Eino conversation to the shared chat protocol.
